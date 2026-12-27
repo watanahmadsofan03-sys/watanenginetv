@@ -26,6 +26,12 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
+// Preserve window.opener channel so Firebase Google Sign-In popups resolve cleanly
+app.use((_req, res, next) => {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  next();
+});
+
 // Lightweight in-memory TTL cache to keep all 3 free APIs fast and polite
 interface CacheEntry<T> {
   value: T;

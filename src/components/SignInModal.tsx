@@ -88,7 +88,21 @@ export function SignInModal({
             </span>
           </button>
 
-          {error && <p className="mt-4 text-xs text-[#f87171]">{error}</p>}
+          {error && (
+            <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 px-4 py-3 text-xs text-red-100 text-start">
+              <p className="leading-relaxed">{error}</p>
+              {typeof window !== 'undefined' && (
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block mt-2 font-semibold text-white underline underline-offset-4 hover:text-red-200"
+                >
+                  {isAr ? 'فتح الموقع في تبويب مستقل' : 'Open in a new tab'}
+                </a>
+              )}
+            </div>
+          )}
 
           <button
             type="button"

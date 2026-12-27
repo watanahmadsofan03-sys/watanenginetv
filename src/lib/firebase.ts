@@ -1,5 +1,18 @@
 import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  getAuth,
+  inMemoryPersistence,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  signInWithPopup,
+  signOut,
+  type Auth,
+  type UserCredential,
+} from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -12,7 +25,24 @@ export const db = initializeFirestore(
   { experimentalAutoDetectLongPolling: true },
   firebaseConfig.firestoreDatabaseId
 );
-export const auth = getAuth(app);
+
+function createFirebaseAuth(): Auth {
+  try {
+    return initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+      popupRedirectResolver: browserPopupRedirectResolver,
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
+export const auth = createFirebaseAuth();
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -82,8 +112,73 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+let activeSignIn: Promise<UserCredential> | null = null;
+
+export function signInWithGoogle(): Promise<UserCredential> {
+  if (activeSignIn) return activeSignIn;
+  // Call signInWithPopup synchronously inside the click gesture so browsers don't block it
+  const promise = signInWithPopup(auth, googleProvider, browserPopupRedirectResolver).finally(() => {
+    activeSignIn = null;
+  });
+  activeSignIn = promise;
+  return promise;
+}
+
+export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): string {
+  const code = (err as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+  if (lang === 'ar') {
+    switch (code) {
+      case 'auth/popup-closed-by-user':
+        return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. جرّب الضغط مجدداً أو فتح الموقع في تبويب مستقل.';
+      case 'auth/cancelled-popup-request':
+        return 'تم إلغاء الطلب السابق، يرجى الضغط مرة واحدة فقط للمتابعة.';
+      case 'auth/popup-blocked':
+        return 'قام المتصفح بحظر نافذة جوجل المنبثقة. اسمح بالنوافذ المنبثقة أو افتح الموقع في تبويب مستقل.';
+      case 'auth/unauthorized-domain':
+        return `هذا النطاق (${host}) غير مضاف في النطاقات المصرّح بها داخل إعدادات Firebase Auth.`;
+      case 'auth/operation-not-allowed':
+        return 'خيار تسجيل الدخول بحساب جوجل غير مفعّل في إعدادات Firebase Auth.';
+      case 'auth/network-request-failed':
+        return 'تعذر الاتصال بخدمات جوجل. تحقق من الاتصال بالإنترنت أو عطّل مانع الإعلانات مؤقتاً.';
+      case 'auth/web-storage-unsupported':
+        return 'المتصفح يمنع تخزين بيانات الجلسة هنا. جرّب فتح الموقع في تبويب عادي.';
+      case 'auth/operation-not-supported-in-this-environment':
+        return 'تسجيل الدخول المنبثق غير مدعوم داخل هذا الإطار. افتح الموقع في تبويب مستقل ثم سجّل دخولك.';
+      case 'auth/internal-error':
+        return 'حدث خطأ داخلي من متصفحك أو الإطار المضمّن. افتح الموقع في تبويب مستقل وحاول مجدداً.';
+      default:
+        return code
+          ? `تعذر تسجيل الدخول بحساب جوجل (${code}). جرّب فتح الموقع في تبويب مستقل.`
+          : 'تعذر تسجيل الدخول بحساب جوجل، يرجى المحاولة مجدداً.';
+    }
+  }
+
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'The sign-in popup was closed before completing. Try again or open the app in a new tab.';
+    case 'auth/cancelled-popup-request':
+      return 'Previous sign-in request was cancelled. Please click once to retry.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google popup. Allow popups or open the app in a new tab.';
+    case 'auth/unauthorized-domain':
+      return `Domain (${host}) is not listed in Firebase Auth authorized domains.`;
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is disabled in Firebase Auth settings.';
+    case 'auth/network-request-failed':
+      return 'Network error reaching Google. Check your connection or ad blocker.';
+    case 'auth/web-storage-unsupported':
+      return 'Browser storage is blocked in this mode. Open the app in a standard tab.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'Popup sign-in is not supported in this embedded frame. Open in a new tab.';
+    case 'auth/internal-error':
+      return 'Internal auth error in this browser/frame. Try opening the app in a new tab.';
+    default:
+      return code
+        ? `Google sign-in failed (${code}). Try opening the app in a new tab.`
+        : 'Google sign-in failed. Please try again.';
+  }
 }
 
 export async function signOutAccount() {

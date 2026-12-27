@@ -455,7 +455,19 @@ export function WelcomePage({
             </div>
 
             {authError && (
-              <p className="mt-4 text-xs sm:text-sm text-[#f87171]">{authError}</p>
+              <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 backdrop-blur-md px-4 py-3 text-xs sm:text-sm text-red-100 max-w-lg mx-auto lg:mx-0">
+                <p className="leading-relaxed">{authError}</p>
+                {typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block mt-2 font-semibold text-white underline underline-offset-4 hover:text-red-200"
+                  >
+                    {isAr ? 'فتح الموقع في تبويب مستقل لتسجيل الدخول' : 'Open app in a new tab to sign in'}
+                  </a>
+                )}
+              </div>
             )}
 
             <div className="nf-fade-up nf-delay-4 mt-6 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 sm:gap-5 text-xs">

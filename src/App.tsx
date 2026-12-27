@@ -13,7 +13,7 @@ import type {
 } from './types';
 import { getHomeFeed, getSurprisePick } from './lib/api';
 import { getTranslations } from './lib/i18n';
-import { auth, signInWithGoogle, signOutAccount } from './lib/firebase';
+import { auth, getGoogleAuthErrorMessage, signInWithGoogle, signOutAccount } from './lib/firebase';
 import {
   clearCloudHistory,
   ensureUserSettings,
@@ -179,10 +179,13 @@ export default function App() {
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg = (err as { code?: string; message?: string }).code === 'auth/popup-closed-by-user'
-        ? lang === 'ar' ? 'تم إغلاق نافذة تسجيل الدخول.' : 'Sign-in popup was closed.'
-        : lang === 'ar' ? 'تعذر تسجيل الدخول بحساب جوجل، يرجى المحاولة مجدداً.' : 'Google sign-in failed. Please try again.';
-      setAuthError(msg);
+      const code = (err as { code?: string })?.code || '';
+      const isExpectedCancel =
+        code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
+      if (!isExpectedCancel) {
+        console.warn('Google Sign-In notice:', code || err);
+      }
+      setAuthError(getGoogleAuthErrorMessage(err, lang));
     } finally {
       setSigningIn(false);
     }
