@@ -1715,6 +1715,35 @@ app.get('/api/surprise', async (_req, res) => {
   }
 });
 
+app.get('/__/firebase/init.json', (req, res) => {
+  try {
+    const candidates = [
+      path.resolve(__dirname, 'firebase-applet-config.json'),
+      path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    ];
+    const cfgPath = candidates.find((p) => fs.existsSync(p));
+    if (!cfgPath) {
+      res.status(404).json({ error: 'Firebase init config not found.' });
+      return;
+    }
+    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as Record<string, string>;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const authDomain = host === 'watan-tv.vercel.app' ? 'watan-tv.vercel.app' : raw.authDomain;
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({
+      apiKey: raw.apiKey,
+      appId: raw.appId,
+      authDomain,
+      measurementId: raw.measurementId,
+      messagingSenderId: raw.messagingSenderId,
+      projectId: raw.projectId,
+      storageBucket: raw.storageBucket,
+    });
+  } catch {
+    res.status(500).json({ error: 'Firebase init config unavailable.' });
+  }
+});
+
 // ---------- STATIC / VITE ----------
 
 async function startServer() {

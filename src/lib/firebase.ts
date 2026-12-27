@@ -13,9 +13,17 @@ import {
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+const SAME_ORIGIN_AUTH_HOST = 'watan-tv.vercel.app';
+const isSameOriginAuthHost =
+  typeof window !== 'undefined' && window.location.hostname === SAME_ORIGIN_AUTH_HOST;
 
-if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+const resolvedFirebaseConfig = isSameOriginAuthHost
+  ? { ...firebaseConfig, authDomain: SAME_ORIGIN_AUTH_HOST }
+  : firebaseConfig;
+
+const app = initializeApp(resolvedFirebaseConfig);
+
+if (typeof window !== 'undefined' && resolvedFirebaseConfig.measurementId) {
   void isAnalyticsSupported()
     .then((supported) => {
       if (supported) getAnalytics(app);
@@ -31,7 +39,7 @@ if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
 export const db = initializeFirestore(
   app,
   { experimentalForceLongPolling: true },
-  firebaseConfig.firestoreDatabaseId || '(default)'
+  resolvedFirebaseConfig.firestoreDatabaseId || '(default)'
 );
 
 // Use standard getAuth(app) so Firebase manages IndexedDB/localStorage persistence and popup/redirect
@@ -108,6 +116,11 @@ export async function testConnection(): Promise<void> {
 const REDIRECT_FLAG_KEY = 'watan_pending_google_redirect_v2';
 const REDIRECT_TTL_MS = 3 * 60 * 1000;
 let activeSignIn: Promise<UserCredential> | null = null;
+
+function isMobileOrTabletDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|SamsungBrowser/i.test(navigator.userAgent);
+}
 
 function setRedirectFlag(): void {
   try {
@@ -192,8 +205,14 @@ export function waitForAuthUser(timeoutMs = 1500): Promise<User | null> {
   });
 }
 
-export function signInWithGoogle(): Promise<UserCredential> {
+export function signInWithGoogle(): Promise<UserCredential | null> {
   if (activeSignIn) return activeSignIn;
+  // On phone/tablet browsers running on our same-origin Vercel host, redirect sign-in
+  // avoids mobile popup-drop bugs and works without third-party cookie restrictions.
+  if (isSameOriginAuthHost && isMobileOrTabletDevice()) {
+    setRedirectFlag();
+    return signInWithRedirect(auth, googleProvider).then(() => null);
+  }
   // Clear any stale redirect flag and invoke signInWithPopup synchronously inside the click gesture
   clearRedirectFlag();
   const promise = signInWithPopup(auth, googleProvider).finally(() => {
