@@ -30,10 +30,11 @@ if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
 }
 
 // Explicitly pass firestoreDatabaseId from firebase-applet-config.json
-// Use auto-detect long polling so Firestore works reliably inside iframes and proxies.
+// Use forced HTTP long-polling so Firestore connects immediately inside iframes and strict proxies
+// instead of stalling 10 seconds on WebChannel.
 export const db = initializeFirestore(
   app,
-  { experimentalAutoDetectLongPolling: true },
+  { experimentalForceLongPolling: true },
   firebaseConfig.firestoreDatabaseId || '(default)'
 );
 
@@ -195,5 +196,3 @@ export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): stri
 export async function signOutAccount() {
   return signOut(auth);
 }
-
-void testConnection();
