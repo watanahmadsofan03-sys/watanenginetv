@@ -2,18 +2,11 @@ import { initializeApp } from 'firebase/app';
 import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import {
   GoogleAuthProvider,
-  browserLocalPersistence,
-  browserPopupRedirectResolver,
-  browserSessionPersistence,
   getAuth,
   getRedirectResult,
-  inMemoryPersistence,
-  indexedDBLocalPersistence,
-  initializeAuth,
   signInWithPopup,
   signInWithRedirect,
   signOut,
-  type Auth,
   type UserCredential,
 } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
@@ -40,23 +33,9 @@ export const db = initializeFirestore(
   firebaseConfig.firestoreDatabaseId || '(default)'
 );
 
-function createFirebaseAuth(): Auth {
-  try {
-    return initializeAuth(app, {
-      persistence: [
-        indexedDBLocalPersistence,
-        browserLocalPersistence,
-        browserSessionPersistence,
-        inMemoryPersistence,
-      ],
-      popupRedirectResolver: browserPopupRedirectResolver,
-    });
-  } catch {
-    return getAuth(app);
-  }
-}
-
-export const auth = createFirebaseAuth();
+// Use standard getAuth(app) so Firebase manages IndexedDB/localStorage persistence and popup/redirect
+// resolution natively without mismatched custom resolver state across tabs.
+export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -112,13 +91,12 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Non-blocking startup connectivity check (avoids noisy error logs on offline/sandboxed frames)
+// Optional connectivity check (not auto-invoked on boot to avoid unauthenticated read noise)
 export async function testConnection(): Promise<void> {
   if (!navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    // permission-denied or unavailable in unauthenticated/sandboxed boot is expected and safe to ignore
     const code = (error as { code?: string })?.code;
     if (code === 'failed-precondition' || code === 'invalid-argument') {
       console.warn('Firestore configuration notice:', (error as Error).message);
@@ -126,12 +104,18 @@ export async function testConnection(): Promise<void> {
   }
 }
 
+const REDIRECT_FLAG_KEY = 'watan_pending_google_redirect';
 let activeSignIn: Promise<UserCredential> | null = null;
 
 export function signInWithGoogle(): Promise<UserCredential> {
   if (activeSignIn) return activeSignIn;
-  // Call signInWithPopup synchronously inside the click gesture so browsers don't block it
-  const promise = signInWithPopup(auth, googleProvider, browserPopupRedirectResolver).finally(() => {
+  // Clear any stale redirect flag and invoke signInWithPopup synchronously inside the click gesture
+  try {
+    sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  const promise = signInWithPopup(auth, googleProvider).finally(() => {
     activeSignIn = null;
   });
   activeSignIn = promise;
@@ -139,30 +123,62 @@ export function signInWithGoogle(): Promise<UserCredential> {
 }
 
 export function signInWithGoogleRedirect(): Promise<void> {
-  return signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+  try {
+    sessionStorage.setItem(REDIRECT_FLAG_KEY, '1');
+  } catch {
+    // ignore storage errors
+  }
+  return signInWithRedirect(auth, googleProvider);
 }
 
-export async function consumeGoogleRedirectResult(): Promise<UserCredential | null> {
+export interface RedirectCheckResult {
+  credential: UserCredential | null;
+  errorCode: string | null;
+  droppedSession: boolean;
+}
+
+export async function consumeGoogleRedirectResult(): Promise<RedirectCheckResult> {
+  let hadPending = false;
   try {
-    return await getRedirectResult(auth, browserPopupRedirectResolver);
+    hadPending = sessionStorage.getItem(REDIRECT_FLAG_KEY) === '1';
+    if (hadPending) sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+  } catch {
+    // ignore storage errors
+  }
+
+  try {
+    const credential = await getRedirectResult(auth);
+    if (credential?.user) {
+      return { credential, errorCode: null, droppedSession: false };
+    }
+    return {
+      credential: null,
+      errorCode: null,
+      droppedSession: hadPending && !auth.currentUser,
+    };
   } catch (err) {
-    console.warn('Redirect sign-in notice:', (err as { code?: string })?.code || err);
-    return null;
+    const code = (err as { code?: string })?.code || 'unknown';
+    console.warn('Redirect sign-in notice:', code, err);
+    return {
+      credential: null,
+      errorCode: code,
+      droppedSession: false,
+    };
   }
 }
 
 export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): string {
-  const code = (err as { code?: string })?.code || '';
+  const code = typeof err === 'string' ? err : (err as { code?: string })?.code || '';
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
 
   if (lang === 'ar') {
     switch (code) {
       case 'auth/popup-closed-by-user':
-        return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. جرّب الضغط مجدداً أو فتح الموقع في تبويب مستقل.';
+        return 'تم إغلاق نافذة تسجيل الدخول قبل إتمام العملية. جرّب الضغط مجدداً أو افتح الموقع في متصفح Chrome أو ادخل كضيف.';
       case 'auth/cancelled-popup-request':
         return 'تم إلغاء الطلب السابق، يرجى الضغط مرة واحدة فقط للمتابعة.';
       case 'auth/popup-blocked':
-        return 'قام المتصفح بحظر نافذة جوجل المنبثقة. اسمح بالنوافذ المنبثقة أو افتح الموقع في تبويب مستقل.';
+        return 'قام المتصفح بحظر نافذة جوجل المنبثقة. اسمح بالنوافذ المنبثقة أو استخدم زر الطريقة البديلة بالأسفل.';
       case 'auth/unauthorized-domain':
         return `هذا النطاق (${host}) غير مضاف في النطاقات المصرّح بها داخل إعدادات Firebase Auth.`;
       case 'auth/operation-not-allowed':
@@ -170,11 +186,13 @@ export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): stri
       case 'auth/network-request-failed':
         return 'تعذر الاتصال بخدمات جوجل. تحقق من الاتصال بالإنترنت أو عطّل مانع الإعلانات مؤقتاً.';
       case 'auth/web-storage-unsupported':
-        return 'المتصفح يمنع تخزين بيانات الجلسة هنا. جرّب فتح الموقع في تبويب عادي.';
+        return 'المتصفح يمنع تخزين بيانات الجلسة هنا. فعّل الكوكيز أو افتح الموقع في تبويب عادي.';
       case 'auth/operation-not-supported-in-this-environment':
         return 'تسجيل الدخول المنبثق غير مدعوم داخل هذا الإطار. افتح الموقع في تبويب مستقل ثم سجّل دخولك.';
       case 'auth/internal-error':
-        return 'حدث خطأ داخلي من متصفحك أو الإطار المضمّن. افتح الموقع في تبويب مستقل وحاول مجدداً.';
+        return 'حدث خطأ داخلي من متصفحك أو الإطار المضمّن. جرّب فتح الموقع في تبويب مستقل.';
+      case 'auth/redirect-dropped':
+        return 'متصفحك منع حفظ جلسة إعادة التوجيه بعد اختيار الحساب (حظر كوكيز الطرف الثالث). استخدم زر "المتابعة بحساب جوجل" في نافذة منبثقة من متصفح Chrome، أو فعّل الكوكيز، أو تصفح كضيف.';
       default:
         return code
           ? `تعذر تسجيل الدخول بحساب جوجل (${code}). جرّب فتح الموقع في تبويب مستقل.`
@@ -184,11 +202,11 @@ export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): stri
 
   switch (code) {
     case 'auth/popup-closed-by-user':
-      return 'The sign-in popup was closed before completing. Try again or open the app in a new tab.';
+      return 'The sign-in popup was closed before completing. Try again in Chrome or browse as guest.';
     case 'auth/cancelled-popup-request':
       return 'Previous sign-in request was cancelled. Please click once to retry.';
     case 'auth/popup-blocked':
-      return 'Your browser blocked the Google popup. Allow popups or open the app in a new tab.';
+      return 'Your browser blocked the Google popup. Allow popups or try the redirect option below.';
     case 'auth/unauthorized-domain':
       return `Domain (${host}) is not listed in Firebase Auth authorized domains.`;
     case 'auth/operation-not-allowed':
@@ -196,11 +214,13 @@ export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): stri
     case 'auth/network-request-failed':
       return 'Network error reaching Google. Check your connection or ad blocker.';
     case 'auth/web-storage-unsupported':
-      return 'Browser storage is blocked in this mode. Open the app in a standard tab.';
+      return 'Browser storage is blocked. Enable cookies or open in a standard tab.';
     case 'auth/operation-not-supported-in-this-environment':
       return 'Popup sign-in is not supported in this embedded frame. Open in a new tab.';
     case 'auth/internal-error':
       return 'Internal auth error in this browser/frame. Try opening the app in a new tab.';
+    case 'auth/redirect-dropped':
+      return 'Your browser dropped the redirect session (third-party cookie blocking). Use popup sign-in in Chrome, enable cookies, or continue as guest.';
     default:
       return code
         ? `Google sign-in failed (${code}). Try opening the app in a new tab.`

@@ -106,13 +106,19 @@ export default function App() {
   useEffect(() => {
     let active = true;
 
-    void consumeGoogleRedirectResult().then((result) => {
-      if (!active || !result?.user) return;
-      setAuthUser(result.user);
-      setAuthReady(true);
-      setGuestMode(false);
-      setSignInModalOpen(false);
-      setAuthError(null);
+    void consumeGoogleRedirectResult().then(({ credential, errorCode, droppedSession }) => {
+      if (!active) return;
+      if (credential?.user) {
+        setAuthUser(credential.user);
+        setAuthReady(true);
+        setGuestMode(false);
+        setSignInModalOpen(false);
+        setAuthError(null);
+      } else if (errorCode) {
+        setAuthError(getGoogleAuthErrorMessage(errorCode, lang));
+      } else if (droppedSession) {
+        setAuthError(getGoogleAuthErrorMessage('auth/redirect-dropped', lang));
+      }
     });
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
