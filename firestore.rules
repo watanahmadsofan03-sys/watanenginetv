@@ -61,7 +61,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'genre', 60)
         && isValidOptionalNumber(data, 'rating')
         && isValidOptionalString(data, 'trailerId', 64)
-        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist']
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb']
         && data.createdAt is timestamp;
     }
 
@@ -78,7 +78,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'genre', 60)
         && isValidOptionalNumber(data, 'rating')
         && isValidOptionalString(data, 'trailerId', 64)
-        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist']
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb']
         && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
         && data.duration is number && data.duration >= 0 && data.duration <= 86400
         && data.updatedAt is timestamp;
