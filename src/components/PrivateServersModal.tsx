@@ -43,8 +43,8 @@ function makeEmptyServer(index: number): PrivateServer {
   return {
     id: `srv_${Date.now().toString(36)}_${index}`,
     name: `WATAN Server ${index}`,
-    quality: '1080p',
-    type: 'direct',
+    quality: '4K / 1080p',
+    type: 'hls',
     url: '',
   };
 }
@@ -495,9 +495,10 @@ export function PrivateServersModal({
                     />
                     <select
                       value={srv.type}
-                      onChange={(e) => updateServer(idx, { type: e.target.value as 'direct' | 'embed' })}
+                      onChange={(e) => updateServer(idx, { type: e.target.value as 'direct' | 'hls' | 'embed' })}
                       className="sm:col-span-2 px-2.5 py-2 rounded-lg bg-[#0d0d12] border border-white/10 text-xs text-white focus:outline-none focus:border-accent"
                     >
+                      <option value="hls">{isAr ? 'HLS (.m3u8) 4K' : 'HLS (.m3u8) 4K'}</option>
                       <option value="direct">{isAr ? 'رابط MP4 مباشر' : 'Direct MP4'}</option>
                       <option value="embed">{isAr ? 'مشغل Embed' : 'Embed Player'}</option>
                     </select>
@@ -506,7 +507,7 @@ export function PrivateServersModal({
                       dir="ltr"
                       value={srv.url}
                       onChange={(e) => updateServer(idx, { url: e.target.value })}
-                      placeholder="https://your-cdn.com/movie.mp4"
+                      placeholder="https://your-cdn.com/movie.m3u8 or .mp4"
                       className="sm:col-span-4 px-3 py-2 rounded-lg bg-[#0d0d12] border border-white/10 text-xs text-white focus:outline-none focus:border-accent"
                     />
                     <button
@@ -561,16 +562,16 @@ export function PrivateServersModal({
                       : 'Zero egress fees with 10GB free storage — upload MP4s, enable public URL, paste as Direct MP4.'}
                   </li>
                   <li>
-                    <strong className="text-white">Bunny.net Stream:</strong>{' '}
+                    <strong className="text-white">Bunny.net Stream (4K HLS):</strong>{' '}
                     {isAr
-                      ? 'يحوّل الفيديو تلقائياً إلى جودات متعددة (4K / 1080p / 720p) ويعطيك رابط Embed سريع جداً حول العالم.'
-                      : 'Auto-transcodes videos to 4K/1080p/720p and gives you a fast global Embed URL.'}
+                      ? 'يحوّل الفيديو تلقائياً إلى جودات متعددة (4K / 1080p / 720p) بصيغة .m3u8 — اختر نوع السيرفر HLS (.m3u8) والصق رابط playlist.m3u8 ليعمل بتبديل جودة فوري داخل مشغل WATAN TV.'
+                      : 'Auto-transcodes videos to adaptive 4K/1080p/720p HLS (.m3u8) — choose HLS (.m3u8) and paste the playlist.m3u8 URL for instant in-player quality switching.'}
                   </li>
                   <li>
                     <strong className="text-white">VPS + Nginx / Jellyfin:</strong>{' '}
                     {isAr
-                      ? 'ارفع ملفات الفيديو على سيرفر VPS خاص بك وقدمها عبر HTTPS مباشر مع تفعيل Range Requests.'
-                      : 'Serve MP4 files from your own VPS over HTTPS with HTTP Range Requests enabled.'}
+                      ? 'ارفع ملفات MP4 أو HLS (.m3u8) على سيرفر VPS خاص بك وقدمها عبر HTTPS مباشر مع تفعيل CORS وRange Requests.'
+                      : 'Serve MP4 or HLS (.m3u8) files from your own VPS over HTTPS with CORS and HTTP Range Requests enabled.'}
                   </li>
                 </ul>
               </div>

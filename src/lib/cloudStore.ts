@@ -255,7 +255,7 @@ function isSafeHttpUrl(url: string): boolean {
 }
 
 export function customEntryToMediaItem(entry: import('../types').CustomMediaEntry): MediaItem {
-  const firstDirect = entry.servers.find((s) => s.type === 'direct');
+  const firstDirect = entry.servers.find((s) => s.type === 'direct' || s.type === 'hls');
   const firstEmbed = entry.servers.find((s) => s.type === 'embed');
   return {
     id: entry.id,
@@ -291,7 +291,7 @@ export async function loadCustomMedia(): Promise<import('../types').CustomMediaE
             id: typeof obj.id === 'string' && obj.id ? obj.id : `srv_${idx + 1}`,
             name: clampStr(typeof obj.name === 'string' ? obj.name : `Server ${idx + 1}`, 60),
             quality: clampStr(typeof obj.quality === 'string' ? obj.quality : 'HD', 20),
-            type: obj.type === 'embed' ? 'embed' : 'direct',
+            type: obj.type === 'embed' ? 'embed' : obj.type === 'hls' ? 'hls' : 'direct',
             url: clampStr(url, 800),
           } satisfies import('../types').PrivateServer;
         })
@@ -332,7 +332,7 @@ export async function saveCustomMedia(
       id: clampStr(s.id || `srv_${idx + 1}`, 40),
       name: clampStr(s.name.trim() || `Server ${idx + 1}`, 60),
       quality: clampStr(s.quality.trim() || 'HD', 20),
-      type: s.type === 'embed' ? 'embed' : 'direct',
+      type: s.type === 'embed' ? 'embed' : s.type === 'hls' ? 'hls' : 'direct',
       url: clampStr(s.url.trim(), 800),
     }));
 

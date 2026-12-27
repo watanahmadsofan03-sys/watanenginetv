@@ -25,7 +25,7 @@ export interface MediaItem {
   posterUrl: string;
   backdropUrl: string;
   language?: string;
-  source: 'archive' | 'tvmaze' | 'anilist' | 'imdb' | 'custom';
+  source: 'archive' | 'tvmaze' | 'anilist' | 'imdb' | 'custom' | 'nasa';
   embedUrl?: string;
   streamUrl?: string;
   trailerId?: string;
@@ -40,7 +40,7 @@ export interface PrivateServer {
   id: string;
   name: string;
   quality: string;
-  type: 'direct' | 'embed';
+  type: 'direct' | 'hls' | 'embed';
   url: string;
 }
 

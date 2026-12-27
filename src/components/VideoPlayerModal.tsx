@@ -19,9 +19,10 @@ import {
   X,
   ListVideo,
 } from 'lucide-react';
+import Hls from 'hls.js';
 import type { MediaItem, MovieDetail } from '../types';
 import type { Translations } from '../lib/i18n';
-import { getMovieDetail } from '../lib/api';
+import { getMovieDetail, getNasaFilmDetail } from '../lib/api';
 import { formatSeconds } from '../lib/storage';
 
 interface VideoPlayerModalProps {
@@ -47,6 +48,7 @@ export function VideoPlayerModal({
 }: VideoPlayerModalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const hideTimer = useRef<number | null>(null);
   const appliedInitial = useRef(false);
 
@@ -71,6 +73,8 @@ export function VideoPlayerModal({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hlsLevels, setHlsLevels] = useState<Array<{ idx: number; label: string }>>([]);
+  const [activeHlsLevel, setActiveHlsLevel] = useState<number>(-1);
 
   const scheduleHide = useCallback(() => {
     setShowControls(true);
@@ -121,7 +125,8 @@ export function VideoPlayerModal({
       return;
     }
 
-    getMovieDetail(movie.id, controller.signal)
+    const fetchDetail = movie.source === 'nasa' ? getNasaFilmDetail(movie.id, controller.signal) : getMovieDetail(movie.id, controller.signal);
+    fetchDetail
       .then((res) => {
         setDetail(res);
         if (res.videoSources.length === 0) setServerMode('embed');
@@ -229,26 +234,106 @@ export function VideoPlayerModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [movie, serverMode, settingsOpen, onClose, togglePlay, seekBy, toggleFullscreen, toggleMute]);
 
-  if (!movie) return null;
-
-  const isCustom = movie.source === 'custom' && Boolean(movie.privateServers?.length);
-  const privateServers = isCustom ? movie.privateServers || [] : [];
+  const isCustom = Boolean(movie?.source === 'custom' && movie.privateServers?.length);
+  const privateServers = isCustom && movie ? movie.privateServers || [] : [];
   const activePrivateServer = isCustom ? privateServers[selectedSourceIdx] || privateServers[0] : null;
-  const isAnimeTrailer = !isCustom && movie.kind === 'anime' && Boolean(movie.trailerId);
+  const isAnimeTrailer = Boolean(movie && !isCustom && movie.kind === 'anime' && movie.trailerId);
   const sources = detail?.videoSources || [];
   const episodes = detail?.episodes || [];
   const hasEpisodes = !isCustom && episodes.length >= 2;
   const activeSource = isCustom
-    ? activePrivateServer && activePrivateServer.type === 'direct'
+    ? activePrivateServer && (activePrivateServer.type === 'direct' || activePrivateServer.type === 'hls')
       ? {
           url: activePrivateServer.url,
           label: `${activePrivateServer.name} · ${activePrivateServer.quality}`,
-          format: 'MP4',
+          format: activePrivateServer.type === 'hls' || /\.m3u8(\?|$)/i.test(activePrivateServer.url) ? 'HLS' : 'MP4',
         }
       : undefined
     : hasEpisodes
       ? episodes[selectedEpisodeIdx] || episodes[0]
       : sources[selectedSourceIdx];
+  const isHlsSource = Boolean(
+    activeSource?.url &&
+      (activeSource.format === 'HLS' || /\.m3u8(\?|$)/i.test(activeSource.url))
+  );
+  const activeSourceUrl = activeSource?.url || '';
+
+  // Attach hls.js for .m3u8 adaptive 4K/HD streams (with native HLS fallback for Safari/iOS)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+    setHlsLevels([]);
+    setActiveHlsLevel(-1);
+
+    if (
+      !movie ||
+      loading ||
+      isAnimeTrailer ||
+      loadError ||
+      serverMode !== 'direct' ||
+      playbackError ||
+      !video ||
+      !activeSourceUrl ||
+      !isHlsSource
+    ) {
+      return;
+    }
+
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: false,
+        capLevelToPlayerSize: false,
+      });
+      hlsRef.current = hls;
+      hls.loadSource(activeSourceUrl);
+      hls.attachMedia(video);
+
+      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        const levels = data.levels
+          .map((lvl, idx) => ({
+            idx,
+            label: lvl.height ? (lvl.height >= 2160 ? '4K 2160p' : `${lvl.height}p`) : `L${idx + 1}`,
+          }))
+          .reverse();
+        setHlsLevels(levels);
+        setActiveHlsLevel(-1);
+        video.play().catch(() => {});
+      });
+
+      hls.on(Hls.Events.ERROR, (_evt, data) => {
+        if (data.fatal) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            hls.startLoad();
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError();
+          } else {
+            hls.destroy();
+            hlsRef.current = null;
+            setPlaybackError(true);
+          }
+        }
+      });
+
+      return () => {
+        hls.destroy();
+        if (hlsRef.current === hls) hlsRef.current = null;
+      };
+    }
+
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = activeSourceUrl;
+      video.play().catch(() => {});
+    } else {
+      setPlaybackError(true);
+    }
+  }, [movie, loading, isAnimeTrailer, loadError, serverMode, playbackError, activeSourceUrl, isHlsSource]);
+
+  if (!movie) return null;
+
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (bufferedEnd / duration) * 100 : 0;
   const embedUrl = isCustom
@@ -464,7 +549,7 @@ export function VideoPlayerModal({
             <video
               ref={videoRef}
               key={activeSource.url}
-              src={activeSource.url}
+              src={isHlsSource ? undefined : activeSource.url}
               poster={detail?.posterUrl || movie.posterUrl}
               autoPlay
               playsInline
@@ -680,7 +765,45 @@ export function VideoPlayerModal({
                             </button>
                           ))}
                         </div>
-                        {sources.length > 1 && (
+                        {isHlsSource && hlsLevels.length > 0 && (
+                          <>
+                            <p className="text-xs font-medium text-[#9ca3af] mb-2 border-t border-white/10 pt-2">
+                              HLS Quality
+                            </p>
+                            <div className="flex flex-col gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (hlsRef.current) hlsRef.current.currentLevel = -1;
+                                  setActiveHlsLevel(-1);
+                                  setSettingsOpen(false);
+                                }}
+                                className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-md cursor-pointer ${
+                                  activeHlsLevel === -1 ? 'bg-white/15 text-white font-semibold' : 'text-[#d4d4d8] hover:bg-white/8'
+                                }`}
+                              >
+                                <span>Auto (Adaptive)</span>
+                              </button>
+                              {hlsLevels.map((lvl) => (
+                                <button
+                                  key={lvl.idx}
+                                  type="button"
+                                  onClick={() => {
+                                    if (hlsRef.current) hlsRef.current.currentLevel = lvl.idx;
+                                    setActiveHlsLevel(lvl.idx);
+                                    setSettingsOpen(false);
+                                  }}
+                                  className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-md cursor-pointer ${
+                                    activeHlsLevel === lvl.idx ? 'bg-white/15 text-white font-semibold' : 'text-[#d4d4d8] hover:bg-white/8'
+                                  }`}
+                                >
+                                  <span>{lvl.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                        {!isHlsSource && sources.length > 1 && (
                           <>
                             <p className="text-xs font-medium text-[#9ca3af] mb-2 border-t border-white/10 pt-2">Quality</p>
                             <div className="flex flex-col gap-1">

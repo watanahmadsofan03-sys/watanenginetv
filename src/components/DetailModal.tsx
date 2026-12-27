@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ExternalLink, Heart, Loader2, Play, Plus, Tv, X } from 'lucide-react';
 import type { AnimeDetail, AppLang, CatalogDetail, MediaItem, MovieDetail, SeriesDetail, YouTubeOfficialItem } from '../types';
 import type { Translations } from '../lib/i18n';
-import { getAnimeDetail, getCatalogDetail, getMovieDetail, getOfficialYouTubeVideos, getSeriesDetail } from '../lib/api';
+import { getAnimeDetail, getCatalogDetail, getMovieDetail, getNasaFilmDetail, getOfficialYouTubeVideos, getSeriesDetail } from '../lib/api';
 import { formatDownloads } from '../lib/storage';
 import { MediaImage } from './MediaImage';
 import { MediaCard } from './MediaCard';
@@ -83,14 +83,16 @@ export function DetailModal({
     const request =
       item.source === 'imdb'
         ? getCatalogDetail(item, controller.signal).then((d) => setCatalogDetail(d))
-        : item.kind === 'movie'
-          ? getMovieDetail(item.id, controller.signal).then((d) => setMovieDetail(d))
-          : item.kind === 'anime'
-            ? getAnimeDetail(item.id, controller.signal).then((d) => setAnimeDetail(d))
-            : getSeriesDetail(item.id, controller.signal).then((d) => {
-                setSeriesDetail(d);
-                setSelectedSeason(d.episodes[0]?.season || 1);
-              });
+        : item.source === 'nasa'
+          ? getNasaFilmDetail(item.id, controller.signal).then((d) => setMovieDetail(d))
+          : item.kind === 'movie'
+            ? getMovieDetail(item.id, controller.signal).then((d) => setMovieDetail(d))
+            : item.kind === 'anime'
+              ? getAnimeDetail(item.id, controller.signal).then((d) => setAnimeDetail(d))
+              : getSeriesDetail(item.id, controller.signal).then((d) => {
+                  setSeriesDetail(d);
+                  setSelectedSeason(d.episodes[0]?.season || 1);
+                });
 
     if (item.source !== 'imdb') {
       getOfficialYouTubeVideos(item.title, item.year, controller.signal)

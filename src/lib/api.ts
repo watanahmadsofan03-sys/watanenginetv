@@ -47,6 +47,10 @@ export function getMovieDetail(id: string, signal?: AbortSignal): Promise<MovieD
   return fetchJson<MovieDetail>(`/api/movie/${encodeURIComponent(id)}`, signal);
 }
 
+export function getNasaFilmDetail(id: string, signal?: AbortSignal): Promise<MovieDetail> {
+  return fetchJson<MovieDetail>(`/api/nasa/${encodeURIComponent(id)}`, signal);
+}
+
 export function getCatalogDetail(item: MediaItem, signal?: AbortSignal): Promise<CatalogDetail> {
   const search = new URLSearchParams();
   if (item.title) search.set('title', item.title);
