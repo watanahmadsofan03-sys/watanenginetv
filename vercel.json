@@ -17,11 +17,15 @@
       "destination": "https://watantv-c793a.firebaseapp.com/__/auth/$1"
     },
     {
+      "source": "/__/firebase/(.*)",
+      "destination": "https://watantv-c793a.firebaseapp.com/__/firebase/$1"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/index"
     },
     {
-      "source": "/((?!api/|__/auth/).*)",
+      "source": "/((?!api/|__/auth/|__/firebase/).*)",
       "destination": "/index.html"
     }
   ]
