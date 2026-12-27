@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Bookmark, Check, Globe, Heart, History, LogIn, LogOut, Palette, Plus, X } from 'lucide-react';
+import { Bookmark, Check, Globe, Heart, History, LogIn, LogOut, Palette, Plus, Server, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AccentTheme, ActiveView, AppLang, UserProfile } from '../types';
 import type { Translations } from '../lib/i18n';
+import { isAdminUser } from '../lib/cloudStore';
 
 interface ProfileModalProps {
   open: boolean;
@@ -20,6 +21,7 @@ interface ProfileModalProps {
   onNavigate: (view: ActiveView) => void;
   onSignIn: () => void;
   onSignOut: () => void;
+  onOpenServers?: () => void;
 }
 
 const ACCENTS: Array<{ id: AccentTheme; hex: string; label: string }> = [
@@ -47,6 +49,7 @@ export function ProfileModal({
   onNavigate,
   onSignIn,
   onSignOut,
+  onOpenServers,
 }: ProfileModalProps) {
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
@@ -232,6 +235,21 @@ export function ProfileModal({
             </button>
           ))}
         </div>
+
+        {/* Owner Private Servers Dashboard Button */}
+        {isAdminUser(authUser) && onOpenServers && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenServers();
+            }}
+            className="w-full mb-5 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-accent/15 hover:bg-accent/25 border border-accent/40 text-sm font-bold text-white cursor-pointer transition-colors"
+          >
+            <Server className="w-4 h-4 text-accent" />
+            <span>{isAr ? 'إدارة السيرفرات الخاصة والمكتبة' : 'Manage Private Servers & Library'}</span>
+          </button>
+        )}
 
         {/* Accent Theme */}
         <div className="flex items-center justify-between gap-4 py-3 border-t border-white/10">

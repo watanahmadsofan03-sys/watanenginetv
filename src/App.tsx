@@ -7,6 +7,7 @@ import type {
   AppLang,
   CategoryShelf,
   ContinueWatchingItem,
+  CustomMediaEntry,
   MediaItem,
   MovieCategoryKey,
   UserProfile,
@@ -16,9 +17,11 @@ import { getTranslations } from './lib/i18n';
 import { auth, getGoogleAuthErrorMessage, signInWithGoogle, signOutAccount } from './lib/firebase';
 import {
   clearCloudHistory,
+  customEntryToMediaItem,
   ensureUserSettings,
   loadCloudCollection,
   loadCloudHistory,
+  loadCustomMedia,
   removeCloudHistoryItem,
   saveCloudHistory,
   toggleCloudSaved,
@@ -53,6 +56,7 @@ import { SearchOverlay } from './components/SearchOverlay';
 import { DetailModal } from './components/DetailModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
 import { ProfileModal } from './components/ProfileModal';
+import { PrivateServersModal } from './components/PrivateServersModal';
 
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
@@ -76,6 +80,8 @@ export default function App() {
   const [featured, setFeatured] = useState<MediaItem[]>([]);
   const [top10, setTop10] = useState<MediaItem[]>([]);
   const [shelves, setShelves] = useState<CategoryShelf[]>([]);
+  const [customMedia, setCustomMedia] = useState<CustomMediaEntry[]>([]);
+  const [serversOpen, setServersOpen] = useState(false);
   const [homeLoading, setHomeLoading] = useState(true);
   const [homeError, setHomeError] = useState<string | null>(null);
 
@@ -167,11 +173,17 @@ export default function App() {
       .finally(() => setHomeLoading(false));
   }, []);
 
+  const refreshCustomMedia = useCallback(async () => {
+    const items = await loadCustomMedia();
+    setCustomMedia(items);
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     fetchHome(controller.signal);
+    void refreshCustomMedia();
     return () => controller.abort();
-  }, [fetchHome]);
+  }, [fetchHome, refreshCustomMedia]);
 
   const handleGoogleSignIn = useCallback(async () => {
     setSigningIn(true);
@@ -305,6 +317,11 @@ export default function App() {
   }, []);
 
   const handlePlay = useCallback((item: MediaItem) => {
+    if (item.source === 'custom' && item.privateServers?.length) {
+      setSelectedDetail(null);
+      setPlayingItem(item);
+      return;
+    }
     if (item.source === 'imdb' || item.kind === 'series' || (item.kind === 'anime' && !item.trailerId)) {
       setSelectedDetail(item);
       return;
@@ -480,6 +497,22 @@ export default function App() {
                 />
               )}
 
+              {customMedia.length > 0 && (
+                <MediaCarousel
+                  title={lang === 'ar' ? 'مكتبة WATAN TV الخاصة' : 'WATAN TV Exclusives'}
+                  lang={lang}
+                  seeAllLabel={t.seeAll}
+                  items={customMedia.map(customEntryToMediaItem)}
+                  isInMyList={isInMyList}
+                  isLiked={checkLiked}
+                  onPlay={handlePlay}
+                  onDetails={(item) => setSelectedDetail(item)}
+                  onToggleMyList={handleToggleMyList}
+                  onToggleLike={handleToggleLike}
+                  onSeeAll={() => setServersOpen(true)}
+                />
+              )}
+
               {top10.length > 0 && (
                 <Top10Carousel
                   title={t.top10}
@@ -616,16 +649,29 @@ export default function App() {
         onNavigate={setActiveView}
         onSignIn={() => setSignInModalOpen(true)}
         onSignOut={handleSignOut}
+        onOpenServers={() => setServersOpen(true)}
+      />
+
+      <PrivateServersModal
+        open={serversOpen}
+        lang={lang}
+        authUser={authUser}
+        entries={customMedia}
+        onClose={() => setServersOpen(false)}
+        onRefresh={refreshCustomMedia}
+        onPlayEntry={(entry) => handlePlay(customEntryToMediaItem(entry))}
       />
 
       <SignInModal
         open={signInModalOpen}
         lang={lang}
+        previewItems={[...featured, ...top10]}
         signingIn={signingIn}
         error={authError}
         onClose={() => setSignInModalOpen(false)}
         onGoogleSignIn={handleGoogleSignIn}
         onContinueAsGuest={() => setSignInModalOpen(false)}
+        onChangeLang={handleChangeLang}
       />
 
       <DetailModal

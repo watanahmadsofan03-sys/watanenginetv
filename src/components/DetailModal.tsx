@@ -75,6 +75,11 @@ export function DetailModal({
     setExtraYtVideos([]);
     setSelectedSeason(1);
 
+    if (item.source === 'custom') {
+      setLoading(false);
+      return;
+    }
+
     const request =
       item.source === 'imdb'
         ? getCatalogDetail(item, controller.signal).then((d) => setCatalogDetail(d))
@@ -196,7 +201,7 @@ export function DetailModal({
                 )}
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  {item.kind === 'movie' && !isCatalog && (
+                  {((item.kind === 'movie' && !isCatalog) || item.source === 'custom') && (
                     <button
                       type="button"
                       onClick={() => {
@@ -206,7 +211,11 @@ export function DetailModal({
                       className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-accent hover:bg-accent-hover rounded-lg transition-colors cursor-pointer"
                     >
                       <Play className="w-4 h-4 fill-current" />
-                      <span>{t.playNow}</span>
+                      <span>
+                        {item.source === 'custom' && item.privateServers?.length
+                          ? `${t.playNow} · ${item.privateServers.length} ${lang === 'ar' ? 'سيرفر' : 'Servers'}`
+                          : t.playNow}
+                      </span>
                     </button>
                   )}
 

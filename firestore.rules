@@ -27,6 +27,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'watanahmadsofan03@gmail.com';
+    }
+
     function isValidOptionalString(data, field, maxLen) {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -61,7 +65,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'genre', 60)
         && isValidOptionalNumber(data, 'rating')
         && isValidOptionalString(data, 'trailerId', 64)
-        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb']
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb', 'custom']
         && data.createdAt is timestamp;
     }
 
@@ -78,7 +82,7 @@ service cloud.firestore {
         && isValidOptionalString(data, 'genre', 60)
         && isValidOptionalNumber(data, 'rating')
         && isValidOptionalString(data, 'trailerId', 64)
-        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb']
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist', 'imdb', 'custom']
         && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
         && data.duration is number && data.duration >= 0 && data.duration <= 86400
         && data.updatedAt is timestamp;
@@ -144,6 +148,19 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'posterUrl', 'backdropUrl', 'year', 'genre', 'rating', 'trailerId', 'source', 'currentTime', 'duration', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
       }
+    }
+
+    // Owner-managed private media & streaming servers (publicly readable for viewers, admin-only writes)
+    match /custom_media/{mediaId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(mediaId)
+        && isAdmin()
+        && incoming().keys().hasAll(['ownerId', 'title', 'kind', 'servers', 'updatedAt'])
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 200
+        && incoming().kind is string && incoming().kind in ['movie', 'series', 'anime']
+        && incoming().servers is list && incoming().servers.size() >= 1 && incoming().servers.size() <= 12
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(mediaId) && isAdmin();
     }
   }
 }

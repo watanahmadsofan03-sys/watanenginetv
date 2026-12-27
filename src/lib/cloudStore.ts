@@ -238,3 +238,146 @@ export async function clearCloudHistory(uid: string): Promise<void> {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
+
+export const ADMIN_EMAIL = 'watanahmadsofan03@gmail.com';
+
+export function isAdminUser(user: User | null): boolean {
+  return Boolean(user?.email && user.email.toLowerCase() === ADMIN_EMAIL);
+}
+
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function customEntryToMediaItem(entry: import('../types').CustomMediaEntry): MediaItem {
+  const firstDirect = entry.servers.find((s) => s.type === 'direct');
+  const firstEmbed = entry.servers.find((s) => s.type === 'embed');
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    title: entry.title,
+    description: entry.description || '',
+    year: entry.year || '—',
+    rating: entry.rating,
+    genres: entry.genre ? [entry.genre] : [],
+    posterUrl: entry.posterUrl,
+    backdropUrl: entry.backdropUrl || entry.posterUrl,
+    source: 'custom',
+    streamUrl: firstDirect?.url,
+    embedUrl: firstEmbed?.url,
+    privateServers: entry.servers,
+  };
+}
+
+export async function loadCustomMedia(): Promise<import('../types').CustomMediaEntry[]> {
+  try {
+    const q = query(collection(db, 'custom_media'), limit(100));
+    const snap = await getDocs(q);
+    const entries: import('../types').CustomMediaEntry[] = [];
+    snap.docs.forEach((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const rawServers = Array.isArray(data.servers) ? data.servers : [];
+      const servers: import('../types').PrivateServer[] = rawServers
+        .map((s, idx) => {
+          const obj = s as Record<string, unknown>;
+          const url = typeof obj.url === 'string' ? obj.url.trim() : '';
+          if (!isSafeHttpUrl(url)) return null;
+          return {
+            id: typeof obj.id === 'string' && obj.id ? obj.id : `srv_${idx + 1}`,
+            name: clampStr(typeof obj.name === 'string' ? obj.name : `Server ${idx + 1}`, 60),
+            quality: clampStr(typeof obj.quality === 'string' ? obj.quality : 'HD', 20),
+            type: obj.type === 'embed' ? 'embed' : 'direct',
+            url: clampStr(url, 800),
+          } satisfies import('../types').PrivateServer;
+        })
+        .filter((s): s is import('../types').PrivateServer => Boolean(s));
+
+      entries.push({
+        id: d.id,
+        ownerId: String(data.ownerId || ''),
+        title: String(data.title || 'Untitled'),
+        description: typeof data.description === 'string' ? data.description : '',
+        kind: data.kind === 'series' || data.kind === 'anime' ? data.kind : 'movie',
+        year: typeof data.year === 'string' ? data.year : '—',
+        rating: typeof data.rating === 'number' ? data.rating : null,
+        genre: typeof data.genre === 'string' ? data.genre : '',
+        posterUrl: typeof data.posterUrl === 'string' ? data.posterUrl : '',
+        backdropUrl: typeof data.backdropUrl === 'string' ? data.backdropUrl : '',
+        servers,
+        updatedAt: (data.updatedAt as { toMillis?: () => number })?.toMillis?.() || Date.now(),
+      });
+    });
+    return entries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  } catch {
+    return [];
+  }
+}
+
+export async function saveCustomMedia(
+  user: User,
+  payload: Omit<import('../types').CustomMediaEntry, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || `watan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const ref = doc(db, 'custom_media', id);
+  const cleanServers = payload.servers
+    .filter((s) => isSafeHttpUrl(s.url))
+    .slice(0, 12)
+    .map((s, idx) => ({
+      id: clampStr(s.id || `srv_${idx + 1}`, 40),
+      name: clampStr(s.name.trim() || `Server ${idx + 1}`, 60),
+      quality: clampStr(s.quality.trim() || 'HD', 20),
+      type: s.type === 'embed' ? 'embed' : 'direct',
+      url: clampStr(s.url.trim(), 800),
+    }));
+
+  if (cleanServers.length === 0) {
+    throw new Error('Please add at least one valid video server URL (http/https).');
+  }
+
+  const data: Record<string, unknown> = {
+    ownerId: user.uid,
+    title: clampStr(payload.title.trim(), 200),
+    description: clampStr(payload.description.trim(), 1500),
+    kind: payload.kind,
+    year: clampStr(payload.year.trim() || '—', 20),
+    genre: clampStr(payload.genre.trim(), 60),
+    posterUrl: isSafeHttpUrl(payload.posterUrl) ? clampStr(payload.posterUrl.trim(), 600) : '',
+    backdropUrl: isSafeHttpUrl(payload.backdropUrl) ? clampStr(payload.backdropUrl.trim(), 600) : '',
+    servers: cleanServers,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (typeof payload.rating === 'number' && Number.isFinite(payload.rating)) {
+    data.rating = Math.min(10, Math.max(0, payload.rating));
+  }
+
+  if (!existingId) {
+    data.createdAt = serverTimestamp();
+  }
+
+  try {
+    if (existingId) {
+      await updateDoc(ref, data);
+    } else {
+      await setDoc(ref, data);
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, existingId ? OperationType.UPDATE : OperationType.CREATE, `custom_media/${id}`);
+  }
+}
+
+export async function deleteCustomMedia(id: string): Promise<void> {
+  const path = `custom_media/${id}`;
+  try {
+    await deleteDoc(doc(db, 'custom_media', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}

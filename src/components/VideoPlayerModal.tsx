@@ -109,6 +109,13 @@ export function VideoPlayerModal({
     setIsPlaying(false);
     setDetail(null);
 
+    if (movie.source === 'custom' && movie.privateServers && movie.privateServers.length > 0) {
+      const firstSrv = movie.privateServers[0];
+      setServerMode(firstSrv.type === 'embed' ? 'embed' : 'direct');
+      setLoading(false);
+      return;
+    }
+
     if (movie.kind === 'anime' && movie.trailerId) {
       setLoading(false);
       return;
@@ -224,14 +231,31 @@ export function VideoPlayerModal({
 
   if (!movie) return null;
 
-  const isAnimeTrailer = movie.kind === 'anime' && Boolean(movie.trailerId);
+  const isCustom = movie.source === 'custom' && Boolean(movie.privateServers?.length);
+  const privateServers = isCustom ? movie.privateServers || [] : [];
+  const activePrivateServer = isCustom ? privateServers[selectedSourceIdx] || privateServers[0] : null;
+  const isAnimeTrailer = !isCustom && movie.kind === 'anime' && Boolean(movie.trailerId);
   const sources = detail?.videoSources || [];
   const episodes = detail?.episodes || [];
-  const hasEpisodes = episodes.length >= 2;
-  const activeSource = hasEpisodes ? episodes[selectedEpisodeIdx] || episodes[0] : sources[selectedSourceIdx];
+  const hasEpisodes = !isCustom && episodes.length >= 2;
+  const activeSource = isCustom
+    ? activePrivateServer && activePrivateServer.type === 'direct'
+      ? {
+          url: activePrivateServer.url,
+          label: `${activePrivateServer.name} · ${activePrivateServer.quality}`,
+          format: 'MP4',
+        }
+      : undefined
+    : hasEpisodes
+      ? episodes[selectedEpisodeIdx] || episodes[0]
+      : sources[selectedSourceIdx];
   const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
   const bufferedPct = duration > 0 ? (bufferedEnd / duration) * 100 : 0;
-  const embedUrl = detail?.embedUrl || movie.embedUrl || `https://archive.org/embed/${encodeURIComponent(movie.id)}`;
+  const embedUrl = isCustom
+    ? activePrivateServer?.type === 'embed'
+      ? activePrivateServer.url
+      : ''
+    : detail?.embedUrl || movie.embedUrl || `https://archive.org/embed/${encodeURIComponent(movie.id)}`;
 
   const handleNextEpisode = () => {
     if (!hasEpisodes || selectedEpisodeIdx >= episodes.length - 1) return;
@@ -303,7 +327,32 @@ export function VideoPlayerModal({
             </button>
           )}
 
-          {!isAnimeTrailer && (sources.length > 0 || hasEpisodes) && (
+          {isCustom && privateServers.length > 0 && (
+            <div className="flex items-center gap-1 p-1 rounded-lg bg-black/70 border border-white/12 max-w-[60vw] overflow-x-auto no-scrollbar">
+              <Server className="w-3.5 h-3.5 text-accent mx-1 shrink-0" />
+              {privateServers.map((srv, idx) => {
+                const active = idx === selectedSourceIdx;
+                return (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSourceIdx(idx);
+                      setServerMode(srv.type === 'embed' ? 'embed' : 'direct');
+                      setPlaybackError(false);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                      active ? 'bg-accent text-white' : 'text-[#d4d4d8] hover:text-white'
+                    }`}
+                  >
+                    {srv.name} · {srv.quality}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!isCustom && !isAnimeTrailer && (sources.length > 0 || hasEpisodes) && (
             <div className="flex items-center gap-1 p-1 rounded-lg bg-black/70 border border-white/12">
               <Server className="w-3.5 h-3.5 text-[#9ca3af] mx-1 hidden sm:block" />
               <button

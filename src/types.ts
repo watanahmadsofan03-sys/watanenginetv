@@ -25,7 +25,7 @@ export interface MediaItem {
   posterUrl: string;
   backdropUrl: string;
   language?: string;
-  source: 'archive' | 'tvmaze' | 'anilist' | 'imdb';
+  source: 'archive' | 'tvmaze' | 'anilist' | 'imdb' | 'custom';
   embedUrl?: string;
   streamUrl?: string;
   trailerId?: string;
@@ -33,6 +33,31 @@ export interface MediaItem {
   status?: string;
   imdbUrl?: string;
   freeStreamId?: string;
+  privateServers?: PrivateServer[];
+}
+
+export interface PrivateServer {
+  id: string;
+  name: string;
+  quality: string;
+  type: 'direct' | 'embed';
+  url: string;
+}
+
+export interface CustomMediaEntry {
+  id: string;
+  ownerId: string;
+  title: string;
+  description: string;
+  kind: MediaKind;
+  year: string;
+  rating: number | null;
+  genre: string;
+  posterUrl: string;
+  backdropUrl: string;
+  servers: PrivateServer[];
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface WatchLink {
