@@ -1,0 +1,6 @@
+{
+  "name": "كادر — منصة مشاهدة الأفلام والمسلسلات",
+  "description": "منصة سينمائية متكاملة لمشاهدة الأفلام الكلاسيكية والمسلسلات مجاناً عبر API مفتوح بدون مفتاح أو اشتراك.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

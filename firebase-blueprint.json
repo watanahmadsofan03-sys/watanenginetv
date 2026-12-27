@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Private user account preferences synchronized across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name for the account.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar HTTPS URL.",
+          "maxLength": 500
+        },
+        "accent": {
+          "type": "string",
+          "enum": ["red", "violet", "sky", "amber"],
+          "description": "Active UI accent theme."
+        },
+        "lang": {
+          "type": "string",
+          "enum": ["ar", "en"],
+          "description": "Preferred UI language."
+        },
+        "activeProfileId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "accent", "lang", "createdAt", "updatedAt"]
+    },
+    "SavedMedia": {
+      "title": "SavedMedia",
+      "description": "A movie, series, or anime saved in a user's watchlist or liked collection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["movie", "series", "anime"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "backdropUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "rating": {
+          "type": "number"
+        },
+        "trailerId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "enum": ["archive", "tvmaze", "anilist"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "mediaId", "kind", "title", "source", "createdAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "Playback progress and watch history entry for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["movie", "series", "anime"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "posterUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "backdropUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "year": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "rating": {
+          "type": "number"
+        },
+        "trailerId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "enum": ["archive", "tvmaze", "anilist"]
+        },
+        "currentTime": {
+          "type": "number"
+        },
+        "duration": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "mediaId", "kind", "title", "source", "currentTime", "duration", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Owner-only user settings and profile preference document."
+    },
+    "/users/{userId}/mylist/{itemKey}": {
+      "schema": { "$ref": "#/entities/SavedMedia" },
+      "description": "Owner-only saved watchlist items."
+    },
+    "/users/{userId}/liked/{itemKey}": {
+      "schema": { "$ref": "#/entities/SavedMedia" },
+      "description": "Owner-only liked media items."
+    },
+    "/users/{userId}/history/{itemKey}": {
+      "schema": { "$ref": "#/entities/WatchHistoryEntry" },
+      "description": "Owner-only playback progress and watch history entries."
+    }
+  }
+}

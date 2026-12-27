@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0 && data[field] <= 100);
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'accent', 'lang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'photoURL', 'accent', 'lang', 'activeProfileId', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidOptionalString(data, 'photoURL', 500)
+        && data.accent is string && data.accent in ['red', 'violet', 'sky', 'amber']
+        && data.lang is string && data.lang in ['ar', 'en']
+        && (!( 'activeProfileId' in data ) || (data.activeProfileId is string && data.activeProfileId.size() <= 64 && data.activeProfileId.matches('^[a-zA-Z0-9_\\-]+$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedMedia(data, userId) {
+      return data.keys().hasAll(['ownerId', 'mediaId', 'kind', 'title', 'source', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'mediaId', 'kind', 'title', 'posterUrl', 'backdropUrl', 'year', 'genre', 'rating', 'trailerId', 'source', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.mediaId is string && data.mediaId.size() >= 1 && data.mediaId.size() <= 128
+        && data.kind is string && data.kind in ['movie', 'series', 'anime']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidOptionalString(data, 'posterUrl', 600)
+        && isValidOptionalString(data, 'backdropUrl', 600)
+        && isValidOptionalString(data, 'year', 20)
+        && isValidOptionalString(data, 'genre', 60)
+        && isValidOptionalNumber(data, 'rating')
+        && isValidOptionalString(data, 'trailerId', 64)
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHistoryEntry(data, userId) {
+      return data.keys().hasAll(['ownerId', 'mediaId', 'kind', 'title', 'source', 'currentTime', 'duration', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'mediaId', 'kind', 'title', 'posterUrl', 'backdropUrl', 'year', 'genre', 'rating', 'trailerId', 'source', 'currentTime', 'duration', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.mediaId is string && data.mediaId.size() >= 1 && data.mediaId.size() <= 128
+        && data.kind is string && data.kind in ['movie', 'series', 'anime']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && isValidOptionalString(data, 'posterUrl', 600)
+        && isValidOptionalString(data, 'backdropUrl', 600)
+        && isValidOptionalString(data, 'year', 20)
+        && isValidOptionalString(data, 'genre', 60)
+        && isValidOptionalNumber(data, 'rating')
+        && isValidOptionalString(data, 'trailerId', 64)
+        && data.source is string && data.source in ['archive', 'tvmaze', 'anilist']
+        && data.currentTime is number && data.currentTime >= 0 && data.currentTime <= 86400
+        && data.duration is number && data.duration >= 0 && data.duration <= 86400
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'accent', 'lang', 'activeProfileId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /mylist/{itemKey} {
+        allow get: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemKey)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSavedMedia(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+      }
+
+      match /liked/{itemKey} {
+        allow get: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemKey)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidSavedMedia(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+      }
+
+      match /history/{itemKey} {
+        allow get: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemKey)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidHistoryEntry(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(itemKey)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidHistoryEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().mediaId == existing().mediaId
+          && incoming().kind == existing().kind
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'posterUrl', 'backdropUrl', 'year', 'genre', 'rating', 'trailerId', 'source', 'currentTime', 'duration', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemKey) && isOwner(userId);
+      }
+    }
+  }
+}
