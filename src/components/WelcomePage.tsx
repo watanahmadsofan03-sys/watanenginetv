@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Cloud,
   Film,
   Globe,
+  Languages,
   Loader2,
   Palette,
   Play,
+  Plus,
   Server,
   Star,
 } from 'lucide-react';
 import type { AppLang, MediaItem } from '../types';
 import { MediaImage } from './MediaImage';
+import { WatanLogo } from './WatanLogo';
 
 const FALLBACK_WALL = [
   '/src/assets/images/hero_cinema_backdrop_1798048377985.jpg',
@@ -20,31 +23,6 @@ const FALLBACK_WALL = [
   '/src/assets/images/noir_cinema_banner_1798048380506.jpg',
   '/src/assets/images/classic_poster_fallback_1798048379758.jpg',
 ];
-
-function GoogleIcon({ className = 'w-5 h-5' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#ffffff"
-        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-      />
-      <path
-        fill="#ffffff"
-        fillOpacity="0.92"
-        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-      />
-      <path
-        fill="#ffffff"
-        fillOpacity="0.86"
-        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"
-      />
-      <path
-        fill="#ffffff"
-        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-      />
-    </svg>
-  );
-}
 
 interface WelcomePageProps {
   lang: AppLang;
@@ -64,7 +42,7 @@ function buildFallbackItems(): MediaItem[] {
     description: '',
     kind: 'movie',
     year: '2026',
-    rating: 8.4,
+    rating: 7.8,
     genres: [],
     posterUrl: url,
     backdropUrl: url,
@@ -91,10 +69,8 @@ export function WelcomePage({
   onContinueAsGuest,
   onChangeLang,
 }: WelcomePageProps) {
-  const [hoveredPreview, setHoveredPreview] = useState(0);
+  const [activeIdx, setActiveIdx] = useState(0);
   const [stagePaused, setStagePaused] = useState(false);
-  const [spotlight, setSpotlight] = useState({ x: 50, y: 38 });
-  const [stageTilt, setStageTilt] = useState({ x: 0, y: 0 });
   const isAr = lang === 'ar';
 
   const showcaseItems = useMemo(
@@ -102,7 +78,7 @@ export function WelcomePage({
     [previewItems]
   );
 
-  // Split preview items into distinct continuous cinema reels
+  // Split preview items into continuously scrolling cinema walls
   const { heroRow1, heroRow2, heroRow3, stripRow1, stripRow2 } = useMemo(() => {
     const pool = ensureMinimum(previewItems, 18);
     const sliceCycle = (start: number, count: number) => {
@@ -112,53 +88,46 @@ export function WelcomePage({
       }
       return list;
     };
-
-    const r1 = sliceCycle(0, 12);
-    const r2 = sliceCycle(6, 12);
-    const r3 = sliceCycle(12, 12);
-    const s1 = sliceCycle(0, Math.min(16, Math.max(12, previewItems.length)));
-    const s2 = sliceCycle(Math.floor(pool.length / 2), Math.min(16, Math.max(12, previewItems.length)));
-
-    return { heroRow1: r1, heroRow2: r2, heroRow3: r3, stripRow1: s1, stripRow2: s2 };
+    return {
+      heroRow1: sliceCycle(0, 12),
+      heroRow2: sliceCycle(6, 12),
+      heroRow3: sliceCycle(12, 12),
+      stripRow1: sliceCycle(0, Math.min(16, Math.max(12, previewItems.length))),
+      stripRow2: sliceCycle(Math.floor(pool.length / 2), Math.min(16, Math.max(12, previewItems.length))),
+    };
   }, [previewItems]);
 
-  // Smooth auto-rotation for the hero showcase card
   useEffect(() => {
     if (stagePaused || showcaseItems.length <= 1) return;
     const timer = window.setInterval(() => {
-      setHoveredPreview((prev) => (prev + 1) % showcaseItems.length);
+      setActiveIdx((prev) => (prev + 1) % showcaseItems.length);
     }, 5200);
     return () => window.clearInterval(timer);
   }, [stagePaused, showcaseItems.length]);
 
-  const handleHeroMove = (e: MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setSpotlight({ x, y });
-  };
-
-  const handleStageMove = (e: MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = (e.clientX - rect.left) / rect.width - 0.5;
-    const py = (e.clientY - rect.top) / rect.height - 0.5;
-    setStageTilt({ x: py * -8, y: px * 10 });
-  };
-
   const copy = isAr
     ? {
+        navHome: 'الرئيسية',
+        navFeatures: 'المزايا',
+        navAccount: 'الحساب',
+        signInNav: 'تسجيل الدخول',
         kicker: 'أفلام · مسلسلات · أنمي',
         h1a: 'أفلامك.',
         h1b: 'مسلسلاتك.',
         h1c: 'شاشتك الخاصة.',
         subtitle:
-          'منصة سينمائية فاخرة تجمع الأفلام العالمية والمسلسلات العربية والأنمي في مشغل واحد مع مزامنة حسابك عبر جوجل.',
+          'شاهد الأفلام ومواسم المسلسلات الكاملة والأنمي في مشغل سينمائي واحد مع ترجمة عربية وإنجليزية ومزامنة سحابية فورية.',
         googleBtn: 'المتابعة بحساب جوجل',
         signingIn: 'جاري تسجيل الدخول...',
         explore: 'استكشف المزايا',
-        guest: 'الدخول وتصفح المكتبة كضيف',
-        signInNav: 'تسجيل الدخول',
+        guest: 'تصفح المكتبة كضيف',
         devices: 'هاتف · تابلت · حاسوب · تلفاز ذكي',
+        playerTag: 'WATAN PLAYER',
+        qualityTag: '4K HD',
+        playNow: 'شاهد الآن',
+        myList: 'قائمتي',
+        chipServers: '25+ سيرفر مباشر',
+        chipSubtitles: 'ترجمة AR / EN',
         reelKicker: 'بانوراما المكتبة الحية',
         reelTitle: 'أعمال عالمية وعربية تتحرك أمامك الآن.',
         reelHint: 'مرّر المؤشر للإيقاف المؤقت أو اضغط للدخول',
@@ -176,31 +145,32 @@ export function WelcomePage({
         f5Desc: 'خصّص أجواء منصتك بين الأحمر السينمائي، البنفسجي، الأزرق السماوي، أو الذهبي الكهرماني.',
         ctaTitle: 'جاهز لبدء المشاهدة؟',
         ctaDesc: 'سجّل دخولك بحساب جوجل خلال ثوانٍ واستمتع بتجربة سينمائية متكاملة.',
-        liveLabel: 'بث مباشر HD',
-        syncLabel: 'مزامنة جوجل',
-        stat1Val: '+10K',
-        stat1Label: 'عمل وفيلم ومسلسل',
-        stat2Val: 'HD / 4K',
-        stat2Label: 'جودة عرض فائقة',
-        stat3Val: '4',
-        stat3Label: 'ثيمات سينمائية',
         footerNote: 'منصة WATAN TV السينمائية · بث مفتوح ومجاني بالكامل',
       }
     : {
-        kicker: 'Movies · Series · Anime',
+        navHome: 'Home',
+        navFeatures: 'Features',
+        navAccount: 'Account',
+        signInNav: 'Sign In',
+        kicker: 'MOVIES · SERIES · ANIME',
         h1a: 'Your movies.',
         h1b: 'Your shows.',
         h1c: 'Your screen.',
         subtitle:
-          'Stream global cinema, Arabic series, and trending anime in one luxury cinema hub with instant Google sign-in and cloud sync.',
+          'Stream movies, full series seasons, and anime in one unified cinema player with Arabic & English subtitles and cloud sync.',
         googleBtn: 'Continue with Google',
         signingIn: 'Signing in...',
         explore: 'Explore Features',
-        guest: 'Preview catalog as guest',
-        signInNav: 'Sign In',
+        guest: 'Browse as guest',
         devices: 'Mobile · Tablet · Desktop · Smart TV',
+        playerTag: 'WATAN PLAYER',
+        qualityTag: '4K HD',
+        playNow: 'Play Now',
+        myList: 'My List',
+        chipServers: '25+ Servers Live',
+        chipSubtitles: 'AR / EN Subtitles',
         reelKicker: 'Live Catalog Panorama',
-        reelTitle: 'Global & Arabic hits streaming beneath your screen.',
+        reelTitle: 'Global & Arabic hits moving beneath your screen.',
         reelHint: 'Hover to pause · Click any poster to enter',
         featKicker: 'Built Different',
         featTitle: 'Everything in one cinema hub.',
@@ -216,23 +186,11 @@ export function WelcomePage({
         f5Desc: 'Customize your theater with Crimson Red, Violet, Sky Blue, or Amber Gold.',
         ctaTitle: 'Ready to start watching?',
         ctaDesc: 'Sign in with Google in seconds and step into your personal cinema.',
-        liveLabel: 'Direct HD Stream',
-        syncLabel: 'Google Synced',
-        stat1Val: '10K+',
-        stat1Label: 'Movies & Series',
-        stat2Val: 'HD / 4K',
-        stat2Label: 'Cinema Playback',
-        stat3Val: '4',
-        stat3Label: 'Signature Themes',
         footerNote: 'WATAN TV Cinema Experience · Powered by free open APIs',
       };
 
-  const heroPreview = showcaseItems[hoveredPreview] || showcaseItems[0];
+  const heroPreview = showcaseItems[activeIdx] || showcaseItems[0];
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
-
-  const marqueeItems = isAr
-    ? ['أفلام عالمية واقعية', 'مسلسلات عربية كاملة', 'سينما بدقة HD و 4K', 'أنمي متجدد', 'مزامنة سحابية مع جوجل', '4 ثيمات سينمائية']
-    : ['Global Live-Action', 'Arabic Series', 'Ultra-HD 1080p & 4K', 'Trending Anime', 'Google Cloud Sync', '4 Cinema Themes'];
 
   const renderHeroBgRow = (items: MediaItem[], directionClass: string, durationSec: number, rowKey: string) => (
     <div
@@ -242,7 +200,7 @@ export function WelcomePage({
       {[...items, ...items].map((item, idx) => (
         <div
           key={`${rowKey}-${item.id}-${idx}`}
-          className="w-[120px] sm:w-[152px] lg:w-[172px] shrink-0 aspect-[2/3] rounded-2xl overflow-hidden bg-[#111116] border border-white/10 shadow-[0_18px_40px_rgba(0,0,0,0.65)]"
+          className="w-[120px] sm:w-[152px] lg:w-[172px] shrink-0 aspect-[2/3] rounded-2xl overflow-hidden bg-[#111116] border border-white/10 shadow-[0_18px_40px_rgba(0,0,0,0.75)]"
         >
           <MediaImage
             src={item.posterUrl}
@@ -265,7 +223,7 @@ export function WelcomePage({
           key={`${rowKey}-${item.id}-${idx}`}
           type="button"
           onClick={onOpenSignIn}
-          className="group relative w-[148px] sm:w-[186px] lg:w-[206px] shrink-0 aspect-[2/3] rounded-2xl overflow-hidden bg-[#111116] border border-white/12 hover:border-accent shadow-[0_20px_48px_-14px_rgba(0,0,0,0.9)] transition-all duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer text-start focus-visible:outline-2 focus-visible:outline-accent"
+          className="group relative w-[148px] sm:w-[186px] lg:w-[206px] shrink-0 aspect-[2/3] rounded-2xl overflow-hidden bg-[#111116] border border-white/12 hover:border-accent shadow-[0_20px_48px_-14px_rgba(0,0,0,0.9)] transition-all duration-300 hover:-translate-y-2 hover:scale-[1.03] cursor-pointer text-start"
         >
           <MediaImage
             src={item.posterUrl}
@@ -282,10 +240,8 @@ export function WelcomePage({
               <Play className="w-5 h-5 fill-current" />
             </span>
           </div>
-          <div className="absolute inset-x-0 bottom-0 p-3.5 translate-y-1 group-hover:translate-y-0 transition-transform duration-300">
-            <p className="text-xs sm:text-sm font-bold text-white truncate leading-snug">
-              {item.title}
-            </p>
+          <div className="absolute inset-x-0 bottom-0 p-3.5">
+            <p className="text-xs sm:text-sm font-bold text-white truncate">{item.title}</p>
             <p className="mt-0.5 text-[11px] text-white/70 flex items-center gap-1.5 tabular-nums">
               <span>{item.year || '—'}</span>
               {item.rating ? (
@@ -305,33 +261,46 @@ export function WelcomePage({
   );
 
   return (
-    <div style={{ backgroundColor: '#070709' }} className="min-h-screen text-white overflow-x-hidden relative">
+    <div id="top" style={{ backgroundColor: '#070709' }} className="min-h-screen text-white overflow-x-hidden relative">
       {/* Subtle 35mm Cinema Film Grain */}
       <div aria-hidden="true" className="nf-film-grain" />
 
-      {/* Top Floating Luxury Header */}
+      {/* Top Floating Rounded Bar (exact replica of reference) */}
       <header className="fixed top-0 inset-x-0 z-40 px-4 sm:px-8 pt-4">
-        <div className="max-w-6xl mx-auto h-14 sm:h-16 px-5 rounded-2xl bg-[#070709]/72 backdrop-blur-2xl border border-white/12 shadow-[0_12px_40px_rgba(0,0,0,0.55)] flex items-center justify-between gap-4">
-          <span
-            className="font-sans text-xl sm:text-2xl font-extrabold tracking-tight text-accent uppercase select-none"
-            style={{ textShadow: '0 0 24px var(--nf-accent-glow)' }}
-          >
-            WATAN TV
-          </span>
+        <div className="max-w-7xl mx-auto h-14 sm:h-[62px] px-4 sm:px-6 rounded-2xl bg-[#0b0b0e]/86 backdrop-blur-2xl border border-white/10 shadow-[0_14px_42px_rgba(0,0,0,0.65)] flex items-center justify-between gap-4">
+          <a href="#top" className="shrink-0" aria-label="WATAN TV">
+            <WatanLogo />
+          </a>
 
-          <div className="flex items-center gap-2.5">
+          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-white/80">
+            <a href="#top" className="hover:text-white transition-colors">
+              {copy.navHome}
+            </a>
+            <a href="#features" className="hover:text-white transition-colors">
+              {copy.navFeatures}
+            </a>
+            <button
+              type="button"
+              onClick={onOpenSignIn}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              {copy.navAccount}
+            </button>
+          </nav>
+
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onChangeLang(isAr ? 'en' : 'ar')}
-              className="px-3.5 py-1.5 text-xs font-semibold text-[#e5e5e5] bg-white/8 hover:bg-white/16 border border-white/12 rounded-lg transition-all cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1.5 text-xs font-semibold text-white/75 hover:text-white bg-white/[0.04] hover:bg-white/10 border border-white/10 rounded-lg transition cursor-pointer whitespace-nowrap"
             >
-              {isAr ? 'EN' : 'العربية'}
+              {isAr ? 'EN' : 'AR'}
             </button>
 
             <button
               type="button"
               onClick={onOpenSignIn}
-              className="nf-cta-luxe px-4 py-2 text-xs sm:text-sm font-semibold text-white rounded-lg cursor-pointer whitespace-nowrap"
+              className="px-4 sm:px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-accent hover:bg-accent-hover rounded-xl shadow-[0_8px_24px_-6px_var(--nf-accent-glow)] transition cursor-pointer whitespace-nowrap"
             >
               {copy.signInNav}
             </button>
@@ -339,116 +308,75 @@ export function WelcomePage({
         </div>
       </header>
 
-      {/* HERO SECTION WITH 3D CONTINUOUSLY MOVING CINEMA POSTER WALL */}
-      <section
-        onMouseMove={handleHeroMove}
-        className="relative overflow-hidden pt-32 pb-20 sm:pt-40 sm:pb-24 px-5 min-h-[92vh] flex items-center"
-      >
-        {/* 3D Tilted Infinite Horizontal Moving Poster Wall */}
+      {/* HERO SECTION (exact replica of Image 1 with continuously moving poster wall underneath) */}
+      <section className="relative overflow-hidden pt-32 pb-20 sm:pt-36 sm:pb-24 px-5 min-h-[88vh] flex items-center">
+        {/* Background continuously scrolling tilted movie poster wall */}
         <div
           aria-hidden="true"
           dir="ltr"
           className="pointer-events-none absolute inset-0 overflow-hidden nf-vertical-mask"
         >
-          <div className="nf-hero-wall-tilt absolute inset-x-[-14%] top-[-8%] bottom-[-8%] flex flex-col justify-center gap-4 sm:gap-5 opacity-[0.38]">
-            {renderHeroBgRow(heroRow1, 'nf-reel-left', 54, 'hero-r1')}
-            {renderHeroBgRow(heroRow2, 'nf-reel-right', 66, 'hero-r2')}
-            {renderHeroBgRow(heroRow3, 'nf-reel-left', 58, 'hero-r3')}
+          <div className="nf-hero-wall-tilt absolute inset-x-[-14%] top-[-8%] bottom-[-8%] flex flex-col justify-center gap-4 opacity-[0.26]">
+            {renderHeroBgRow(heroRow1, 'nf-reel-left', 58, 'hero-r1')}
+            {renderHeroBgRow(heroRow2, 'nf-reel-right', 70, 'hero-r2')}
+            {renderHeroBgRow(heroRow3, 'nf-reel-left', 62, 'hero-r3')}
           </div>
 
-          {/* Cinematic Obsidian Vignette & Gradient Veil for Razor-Sharp Legibility */}
+          {/* Deep crimson atmospheric wash behind the headline side + obsidian edges */}
           <div
             className="absolute inset-0"
             style={{
               background: isAr
-                ? 'radial-gradient(ellipse 75% 75% at 72% 48%, rgba(7,7,9,0.72) 0%, rgba(7,7,9,0.52) 52%, rgba(7,7,9,0.88) 100%)'
-                : 'radial-gradient(ellipse 75% 75% at 28% 48%, rgba(7,7,9,0.72) 0%, rgba(7,7,9,0.52) 52%, rgba(7,7,9,0.88) 100%)',
+                ? 'radial-gradient(ellipse 68% 72% at 78% 48%, rgba(var(--nf-accent-rgb), 0.22) 0%, rgba(7,7,9,0.72) 56%, rgba(7,7,9,0.96) 100%)'
+                : 'radial-gradient(ellipse 68% 72% at 22% 48%, rgba(var(--nf-accent-rgb), 0.22) 0%, rgba(7,7,9,0.72) 56%, rgba(7,7,9,0.96) 100%)',
             }}
           />
-          <div className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-[#070709] via-[#070709]/60 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 h-52 bg-gradient-to-t from-[#070709] via-[#070709]/75 to-transparent" />
+          <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#070709] to-transparent" />
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent" />
         </div>
 
-        {/* Interactive Pointer-Tracking Radial Spotlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-500"
-          style={{
-            background: `radial-gradient(620px circle at ${spotlight.x}% ${spotlight.y}%, rgba(var(--nf-accent-rgb), 0.24), transparent 62%)`,
-          }}
-        />
-
-        {/* Volumetric Breathing Cinema Aura */}
-        <div
-          aria-hidden="true"
-          className="nf-glow-pulse pointer-events-none absolute inset-0"
-          style={{
-            background: isAr
-              ? 'radial-gradient(ellipse at 75% 40%, rgba(var(--nf-accent-rgb), 0.26) 0%, transparent 62%)'
-              : 'radial-gradient(ellipse at 25% 40%, rgba(var(--nf-accent-rgb), 0.26) 0%, transparent 62%)',
-          }}
-        />
-
-        {/* Orbiting secondary ambient orb */}
-        <div
-          aria-hidden="true"
-          className="nf-orb-orbit pointer-events-none absolute bottom-0 left-1/3 w-[520px] h-[360px] rounded-full blur-[120px] opacity-22"
-          style={{ background: 'radial-gradient(circle, #6366f1 0%, transparent 70%)' }}
-        />
-
         {/* 2-Column Split Hero */}
-        <div className="relative z-10 w-full max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+        <div className="relative z-10 w-full max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
           {/* Copy Column */}
           <div className={`lg:col-span-6 text-center ${isAr ? 'lg:text-right' : 'lg:text-left'}`}>
-            <div className="nf-fade-up inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.16em] text-accent mb-6">
-              <span
-                className="inline-block w-6 h-[2px] bg-accent rounded-full"
-                style={{ boxShadow: '0 0 12px var(--nf-accent-glow)' }}
-              />
+            <div className="nf-fade-up inline-flex items-center gap-2.5 text-[11px] font-bold tracking-[0.2em] text-accent uppercase mb-5">
+              <span className="inline-block w-6 h-[1.5px] bg-accent" />
               <span>{copy.kicker}</span>
             </div>
 
             <h1
-              className="nf-fade-up nf-delay-1 text-4xl sm:text-6xl xl:text-[70px] font-extrabold text-white drop-shadow-[0_12px_32px_rgba(0,0,0,0.85)]"
-              style={{ letterSpacing: '-0.04em', lineHeight: 1.06 }}
+              className="nf-fade-up nf-delay-1 text-[44px] sm:text-6xl xl:text-[72px] font-extrabold text-white"
+              style={{ letterSpacing: '-0.035em', lineHeight: 1.03 }}
             >
               {copy.h1a}
               <br />
               {copy.h1b}
               <br />
-              <span
-                className="text-accent"
-                style={{ textShadow: '0 0 38px var(--nf-accent-glow)' }}
-              >
-                {copy.h1c}
-              </span>
+              <span className="text-accent">{copy.h1c}</span>
             </h1>
 
-            <p className="nf-fade-up nf-delay-2 mt-6 text-base sm:text-lg text-[#d4d4dc] max-w-lg mx-auto lg:mx-0 leading-relaxed drop-shadow-[0_4px_16px_rgba(0,0,0,0.8)]">
+            <p className="nf-fade-up nf-delay-2 mt-6 text-base sm:text-[17px] text-[#a5a5b0] max-w-[490px] mx-auto lg:mx-0 leading-relaxed">
               {copy.subtitle}
             </p>
 
-            {/* Primary CTA Buttons */}
+            {/* Primary CTA Buttons matching Image 1 */}
             <div className="nf-fade-up nf-delay-3 mt-8 flex flex-wrap items-center justify-center lg:justify-start gap-3">
               <button
                 type="button"
                 onClick={onGoogleSignIn}
                 disabled={signingIn}
-                className="nf-cta-luxe inline-flex items-center justify-center gap-3 min-h-[54px] px-7 py-3 rounded-xl font-semibold text-sm sm:text-base text-white cursor-pointer disabled:opacity-70 whitespace-nowrap"
+                className="nf-cta-luxe inline-flex items-center justify-center gap-2.5 min-h-[52px] px-7 py-3 rounded-xl font-semibold text-sm sm:text-[15px] text-white cursor-pointer disabled:opacity-70 whitespace-nowrap"
               >
                 {signingIn ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <GoogleIcon className="w-5 h-5" />
-                )}
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : null}
                 <span>{signingIn ? copy.signingIn : copy.googleBtn}</span>
                 {!signingIn && <ArrowIcon className="w-4 h-4" />}
               </button>
 
               <a
                 href="#features"
-                className="inline-flex items-center gap-2 min-h-[54px] px-6 py-3 rounded-xl font-semibold text-sm sm:text-base text-white border border-white/18 backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-white/38 whitespace-nowrap"
-                style={{ backgroundColor: 'rgba(12,12,16,0.62)' }}
+                className="inline-flex items-center justify-center min-h-[52px] px-7 py-3 rounded-xl font-semibold text-sm sm:text-[15px] text-white border border-white/15 bg-white/[0.035] hover:bg-white/[0.08] hover:border-white/30 backdrop-blur-md transition whitespace-nowrap"
               >
                 {copy.explore}
               </a>
@@ -470,139 +398,145 @@ export function WelcomePage({
               </div>
             )}
 
-            <div className="nf-fade-up nf-delay-4 mt-6 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 sm:gap-5 text-xs">
+            <div className="nf-fade-up nf-delay-4 mt-7 flex flex-wrap items-center justify-center lg:justify-start gap-x-4 gap-y-2 text-xs text-[#7c7c88]">
+              <span>{copy.devices}</span>
+              <span aria-hidden="true" className="text-white/20">·</span>
               <button
                 type="button"
                 onClick={onContinueAsGuest}
-                className="text-[#e4e4e7] hover:text-white underline underline-offset-4 decoration-white/35 hover:decoration-white/80 transition-colors cursor-pointer"
+                className="text-[#a5a5b0] hover:text-white underline underline-offset-4 decoration-white/25 transition cursor-pointer"
               >
                 {copy.guest}
               </button>
-              <span aria-hidden="true" className="hidden sm:inline text-white/25">·</span>
-              <span className="text-[#b4b4be]">{copy.devices}</span>
-            </div>
-
-            {/* Minimal Unboxed Luxury Metrics */}
-            <div className="nf-fade-up nf-delay-4 mt-10 pt-6 border-t border-white/12 flex flex-wrap items-center justify-center lg:justify-start gap-8">
-              <div>
-                <p className="text-xl sm:text-2xl font-extrabold text-white tabular-nums tracking-tight">{copy.stat1Val}</p>
-                <p className="text-[11px] text-[#a1a1aa] mt-0.5">{copy.stat1Label}</p>
-              </div>
-              <div className="w-px h-8 bg-white/12" aria-hidden="true" />
-              <div>
-                <p className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">{copy.stat2Val}</p>
-                <p className="text-[11px] text-[#a1a1aa] mt-0.5">{copy.stat2Label}</p>
-              </div>
-              <div className="w-px h-8 bg-white/12" aria-hidden="true" />
-              <div>
-                <p className="text-xl sm:text-2xl font-extrabold text-accent tabular-nums tracking-tight">{copy.stat3Val}</p>
-                <p className="text-[11px] text-[#a1a1aa] mt-0.5">{copy.stat3Label}</p>
-              </div>
             </div>
           </div>
 
-          {/* Animated 3D-Tilting Luxury Cinema Preview Column */}
+          {/* Right Column: macOS Showcase Browser Window (exact replica of Image 1) */}
           <div
             className="lg:col-span-6 nf-fade-up nf-delay-2 relative"
             onMouseEnter={() => setStagePaused(true)}
-            onMouseLeave={() => {
-              setStagePaused(false);
-              setStageTilt({ x: 0, y: 0 });
-            }}
+            onMouseLeave={() => setStagePaused(false)}
           >
-            {/* Soft aura behind preview frame */}
+            {/* 3D Glossy Floating Crimson Spheres peeking around the browser frame */}
             <div
               aria-hidden="true"
-              className="nf-glow-pulse absolute -inset-10 rounded-[44px] blur-3xl opacity-55 pointer-events-none"
+              className={`nf-float-slow pointer-events-none hidden sm:block absolute -top-8 w-16 h-16 rounded-full ${
+                isAr ? '-left-6' : '-right-6'
+              }`}
               style={{
-                background: 'radial-gradient(circle at 50% 45%, var(--nf-accent-glow), transparent 70%)',
+                background: 'radial-gradient(circle at 30% 28%, rgba(255,110,120,0.92), var(--nf-accent) 48%, #280407 95%)',
+                boxShadow: '0 18px 42px rgba(var(--nf-accent-rgb), 0.35)',
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className={`nf-float-reverse pointer-events-none hidden sm:block absolute -bottom-7 w-14 h-14 rounded-full ${
+                isAr ? 'right-1/4' : 'left-1/4'
+              }`}
+              style={{
+                background: 'radial-gradient(circle at 30% 28%, rgba(255,100,110,0.85), var(--nf-accent) 52%, #1e0306 95%)',
+                boxShadow: '0 16px 36px rgba(var(--nf-accent-rgb), 0.3)',
               }}
             />
 
-            <div
-              onMouseMove={handleStageMove}
-              style={{
-                transform: `perspective(1200px) rotateX(${stageTilt.x}deg) rotateY(${stageTilt.y}deg)`,
-                transition:
-                  stageTilt.x === 0 && stageTilt.y === 0
-                    ? 'transform 520ms cubic-bezier(0.16, 1, 0.3, 1)'
-                    : 'transform 80ms ease-out',
-              }}
-              className="relative rounded-[26px] border border-white/18 bg-[#0b0b10]/94 shadow-[0_40px_100px_-14px_rgba(0,0,0,0.95)] overflow-hidden backdrop-blur-2xl"
-            >
-              {/* Mock app top chrome */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-black/45">
+            {/* Main Window Frame */}
+            <div className="relative rounded-2xl border border-white/22 bg-[#0b0b0f] shadow-[0_36px_96px_-12px_rgba(0,0,0,0.94)] overflow-hidden">
+              {/* macOS Window Top Chrome */}
+              <div
+                dir="ltr"
+                className="h-10 px-4 border-b border-white/10 bg-[#0d0d11] flex items-center justify-between"
+              >
                 <div className="flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f57]" />
                   <span className="w-2.5 h-2.5 rounded-full bg-[#febc2e]" />
                   <span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" />
                 </div>
-                <span className="text-[11px] font-extrabold tracking-[0.2em] text-white/80 uppercase">
+                <span className="text-[11px] font-medium text-white/60 tracking-wide">
+                  watan-tv.vercel.app
+                </span>
+                <span className="text-[10px] font-extrabold tracking-[0.14em] text-accent uppercase">
                   WATAN TV
                 </span>
-                <span className="w-10" />
               </div>
 
               {/* Inner Featured Stage */}
-              <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#121216]">
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#121216]">
                 <MediaImage
                   key={heroPreview?.id || 'fallback-stage'}
                   src={heroPreview?.backdropUrl || heroPreview?.posterUrl || FALLBACK_WALL[0]}
                   alt={heroPreview?.title || 'WATAN TV'}
                   fallbackSrc={FALLBACK_WALL[0]}
                   eager
-                  className="w-full h-full object-cover nf-ken-burns"
+                  className="w-full h-full object-cover transition-transform duration-700"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b10] via-[#0b0b10]/30 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-bold text-accent tracking-[0.14em] mb-1 uppercase">
-                      {heroPreview?.kind === 'anime' ? 'ANIME' : heroPreview?.kind === 'series' ? 'SERIES' : 'MOVIE'}
-                      {heroPreview?.year ? ` · ${heroPreview.year}` : ''}
-                      {heroPreview?.rating ? ` · ★ ${heroPreview.rating.toFixed(1)}` : ''}
-                    </p>
-                    <p className="text-lg sm:text-xl font-extrabold text-white truncate">
-                      {heroPreview?.title || 'WATAN TV Cinema'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onGoogleSignIn}
-                    aria-label={copy.googleBtn}
-                    className="nf-cta-luxe w-11 h-11 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer"
-                  >
-                    <Play className="w-5 h-5 fill-current" />
-                  </button>
-                </div>
+                {/* Cinematic dark vignette */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background: isAr
+                      ? 'linear-gradient(90deg, rgba(11,11,15,0.18) 0%, rgba(11,11,15,0.55) 55%, rgba(11,11,15,0.94) 100%), linear-gradient(0deg, rgba(11,11,15,0.95) 0%, transparent 55%)'
+                      : 'linear-gradient(270deg, rgba(11,11,15,0.18) 0%, rgba(11,11,15,0.55) 55%, rgba(11,11,15,0.94) 100%), linear-gradient(0deg, rgba(11,11,15,0.95) 0%, transparent 55%)',
+                  }}
+                />
 
-                {/* Live stage auto-advance hairline */}
-                <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10 overflow-hidden">
-                  {!stagePaused && (
-                    <div
-                      key={`stage-prog-${hoveredPreview}`}
-                      className="h-full w-full bg-accent nf-stage-progress"
-                      style={{ boxShadow: '0 0 12px var(--nf-accent-glow)' }}
-                    />
-                  )}
+                {/* Overlay Movie Info matching Image 1 */}
+                <div className={`absolute bottom-4 sm:bottom-6 inset-x-4 sm:inset-x-6 flex flex-col ${isAr ? 'items-start' : 'items-start'}`}>
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-accent text-white text-[10px] font-extrabold tracking-wider uppercase">
+                      {copy.playerTag}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md text-white text-[10px] font-bold tracking-wide">
+                      {copy.qualityTag}
+                    </span>
+                    {heroPreview?.rating ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-white text-[10px] font-bold tabular-nums">
+                        <Star className="w-2.5 h-2.5 text-amber-400 fill-current" />
+                        {heroPreview.rating.toFixed(1)}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <p className="text-xl sm:text-[26px] font-extrabold text-white tracking-tight truncate max-w-full drop-shadow-lg">
+                    {heroPreview?.title || 'WATAN TV Cinema'}
+                  </p>
+
+                  <div className="mt-3 flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={onGoogleSignIn}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white text-[#0b0b0f] text-xs font-bold hover:bg-white/90 transition cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>{copy.playNow}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenSignIn}
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/18 border border-white/15 text-white text-xs font-semibold backdrop-blur-md transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{copy.myList}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Mini Poster Row inside preview */}
-              <div className="p-4 grid grid-cols-4 gap-2.5 bg-[#0b0b10]">
+              {/* 4 Horizontal Landscape Thumbnails Tray inside window */}
+              <div className="p-2.5 sm:p-3 grid grid-cols-4 gap-2 sm:gap-2.5 bg-[#09090d]">
                 {showcaseItems.map((item, idx) => (
                   <button
                     key={item.id}
                     type="button"
-                    onMouseEnter={() => setHoveredPreview(idx)}
-                    onClick={() => setHoveredPreview(idx)}
-                    className={`aspect-[2/3] rounded-xl overflow-hidden border transition-all duration-300 cursor-pointer ${
-                      hoveredPreview === idx
-                        ? 'border-accent scale-[1.04] shadow-[0_0_20px_-4px_var(--nf-accent-glow)]'
-                        : 'border-white/10 opacity-65 hover:opacity-100'
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => setActiveIdx(idx)}
+                    className={`aspect-[16/10] rounded-lg overflow-hidden border transition-all duration-300 cursor-pointer ${
+                      activeIdx === idx
+                        ? 'border-white/85 opacity-100 scale-[1.02]'
+                        : 'border-white/10 opacity-45 hover:opacity-85'
                     }`}
                   >
                     <MediaImage
-                      src={item.posterUrl}
+                      src={item.backdropUrl || item.posterUrl}
                       alt={item.title}
                       fallbackSrc={FALLBACK_WALL[idx % FALLBACK_WALL.length]}
                       className="w-full h-full object-cover"
@@ -612,23 +546,23 @@ export function WelcomePage({
               </div>
             </div>
 
-            {/* Subtle Floating Glass Chips */}
+            {/* Overlapping Dark Glass Chips matching Image 1 */}
             <div
-              className={`hidden sm:flex nf-float-slow absolute -top-5 items-center gap-2 px-3.5 py-2 rounded-xl bg-[#101016]/90 backdrop-blur-xl border border-white/15 shadow-2xl ${
-                isAr ? '-left-4' : '-right-4'
+              className={`hidden sm:flex nf-float-slow absolute top-16 items-center gap-2 px-3.5 py-2 rounded-full bg-[#16161b]/92 backdrop-blur-xl border border-white/15 shadow-2xl ${
+                isAr ? '-right-7' : '-left-7'
               }`}
             >
-              <Server className="w-4 h-4 text-accent" />
-              <span className="text-xs font-semibold text-white whitespace-nowrap">{copy.liveLabel}</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+              <span className="text-xs font-semibold text-white whitespace-nowrap">{copy.chipServers}</span>
             </div>
 
             <div
-              className={`hidden sm:flex nf-float-reverse absolute -bottom-5 items-center gap-2 px-3.5 py-2 rounded-xl bg-[#101016]/90 backdrop-blur-xl border border-white/15 shadow-2xl ${
-                isAr ? '-right-4' : '-left-4'
+              className={`hidden sm:flex nf-float-reverse absolute bottom-16 items-center gap-2 px-3.5 py-2 rounded-full bg-[#16161b]/92 backdrop-blur-xl border border-white/15 shadow-2xl ${
+                isAr ? '-left-6' : '-right-6'
               }`}
             >
-              <Cloud className="w-4 h-4 text-[#0ea5e9]" />
-              <span className="text-xs font-semibold text-white whitespace-nowrap">{copy.syncLabel}</span>
+              <Languages className="w-3.5 h-3.5 text-white/85" />
+              <span className="text-xs font-semibold text-white whitespace-nowrap">{copy.chipSubtitles}</span>
             </div>
           </div>
         </div>
@@ -636,22 +570,18 @@ export function WelcomePage({
 
       {/* VIBRANT INTERACTIVE DOUBLE-ROW MOVING MOVIE POSTERS GALLERY */}
       <section className="relative py-12 sm:py-16 overflow-hidden">
-        {/* Ambient Accent Glow Underneath Moving Posters */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[380px] blur-[120px] opacity-25"
+          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 h-[380px] blur-[120px] opacity-22"
           style={{
             background: 'radial-gradient(ellipse 65% 60% at 50% 50%, var(--nf-accent-glow), transparent 75%)',
           }}
         />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-5 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="relative z-10 max-w-7xl mx-auto px-5 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-accent mb-2">
-              <span
-                className="inline-block w-6 h-[2px] rounded-full bg-accent"
-                style={{ boxShadow: '0 0 10px var(--nf-accent-glow)' }}
-              />
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-accent mb-2 uppercase">
+              <span className="inline-block w-6 h-[1.5px] bg-accent" />
               <span>{copy.reelKicker}</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -661,7 +591,6 @@ export function WelcomePage({
           <p className="text-xs text-[#a1a1aa]">{copy.reelHint}</p>
         </div>
 
-        {/* Seamless Edge-Masked Dual Moving Cinema Strips */}
         <div dir="ltr" className="nf-reel-shell nf-edge-mask relative z-10 space-y-5 sm:space-y-6">
           <div className="overflow-hidden py-2">
             {renderShowcaseRow(stripRow1, 'nf-reel-left', 48, 'strip-r1')}
@@ -672,29 +601,11 @@ export function WelcomePage({
         </div>
       </section>
 
-      {/* Luxury Animated Typography Marquee Divider */}
-      <div
-        aria-hidden="true"
-        className="relative border-y border-white/8 bg-[#0b0b0f]/75 py-4 mt-6 mb-20 overflow-hidden"
-      >
-        <div className="nf-marquee-track flex items-center gap-10 whitespace-nowrap" dir="ltr">
-          {[...marqueeItems, ...marqueeItems, ...marqueeItems, ...marqueeItems].map((label, idx) => (
-            <span
-              key={`${label}-${idx}`}
-              className="inline-flex items-center gap-10 text-xs sm:text-sm font-semibold text-[#a1a1aa] tracking-wide"
-            >
-              <span>{label}</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-accent opacity-80" />
-            </span>
-          ))}
-        </div>
-      </div>
-
       {/* BENTO FEATURES SECTION */}
-      <section id="features" className="relative max-w-6xl mx-auto px-5 pb-24">
+      <section id="features" className="relative max-w-7xl mx-auto px-5 py-20">
         <div className={`mb-9 text-center ${isAr ? 'lg:text-right' : 'lg:text-left'}`}>
-          <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-accent mb-2">
-            <span className="inline-block w-6 h-[2px] rounded-full bg-accent" style={{ boxShadow: '0 0 10px var(--nf-accent-glow)' }} />
+          <div className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.16em] text-accent mb-2 uppercase">
+            <span className="inline-block w-6 h-[1.5px] bg-accent" />
             <span>{copy.featKicker}</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -703,10 +614,9 @@ export function WelcomePage({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          {/* Card 1: Dominant Wide Feature */}
           <div
             className="md:col-span-7 nf-bento-glass rounded-[24px] p-7 flex flex-col justify-between min-h-[220px]"
-            style={{ background: 'linear-gradient(135deg, rgba(var(--nf-accent-rgb), 0.18) 0%, rgba(16,16,21,0.96) 65%)' }}
+            style={{ background: 'linear-gradient(135deg, rgba(var(--nf-accent-rgb), 0.16) 0%, rgba(16,16,21,0.96) 65%)' }}
           >
             <div className="w-11 h-11 rounded-xl bg-white/8 border border-white/15 flex items-center justify-center text-accent shadow-lg">
               <Server className="w-5 h-5" />
@@ -717,7 +627,6 @@ export function WelcomePage({
             </div>
           </div>
 
-          {/* Card 2: Google Sync */}
           <div className="md:col-span-5 nf-bento-glass rounded-[24px] p-7 flex flex-col justify-between min-h-[220px]">
             <div className="w-11 h-11 rounded-xl bg-white/8 border border-white/12 flex items-center justify-center text-white">
               <Cloud className="w-5 h-5" />
@@ -728,7 +637,6 @@ export function WelcomePage({
             </div>
           </div>
 
-          {/* Row of 3 Equal Bento Cards */}
           <div className="md:col-span-4 nf-bento-glass rounded-[24px] p-6 flex flex-col justify-between">
             <Film className="w-5 h-5 text-accent mb-5" />
             <div>
@@ -756,11 +664,11 @@ export function WelcomePage({
       </section>
 
       {/* BOTTOM CTA */}
-      <section className="max-w-6xl mx-auto px-5 pb-24">
+      <section className="max-w-7xl mx-auto px-5 pb-24">
         <div
           className="nf-bento-glass rounded-[28px] p-8 sm:p-14 text-center relative overflow-hidden"
           style={{
-            background: 'radial-gradient(ellipse at top, rgba(var(--nf-accent-rgb), 0.24), #0e0e13 68%)',
+            background: 'radial-gradient(ellipse at top, rgba(var(--nf-accent-rgb), 0.22), #0e0e13 68%)',
           }}
         >
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">{copy.ctaTitle}</h2>
@@ -769,10 +677,11 @@ export function WelcomePage({
             type="button"
             onClick={onGoogleSignIn}
             disabled={signingIn}
-            className="nf-cta-luxe inline-flex items-center gap-3 min-h-[54px] px-8 py-3 rounded-xl font-semibold text-sm sm:text-base text-white cursor-pointer"
+            className="nf-cta-luxe inline-flex items-center gap-2.5 min-h-[52px] px-8 py-3 rounded-xl font-semibold text-sm sm:text-base text-white cursor-pointer"
           >
-            {signingIn ? <Loader2 className="w-5 h-5 animate-spin" /> : <GoogleIcon className="w-5 h-5" />}
+            {signingIn ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
             <span>{signingIn ? copy.signingIn : copy.googleBtn}</span>
+            {!signingIn && <ArrowIcon className="w-4 h-4" />}
           </button>
         </div>
       </section>

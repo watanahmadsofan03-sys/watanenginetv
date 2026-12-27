@@ -411,6 +411,7 @@ export default function App() {
         <SignInModal
           open={signInModalOpen}
           lang={lang}
+          previewItems={previewPool}
           signingIn={signingIn}
           error={authError}
           onClose={() => setSignInModalOpen(false)}
@@ -419,6 +420,7 @@ export default function App() {
             setGuestMode(true);
             window.scrollTo({ top: 0 });
           }}
+          onChangeLang={handleChangeLang}
         />
       </>
     );

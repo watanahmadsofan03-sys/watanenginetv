@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Menu, Search, X } from 'lucide-react';
 import type { ActiveView, UserProfile } from '../types';
 import type { Translations } from '../lib/i18n';
+import { WatanLogo } from './WatanLogo';
 
 interface HeaderProps {
   t: Translations;
@@ -64,10 +65,10 @@ export function Header({
         <button
           type="button"
           onClick={() => handleSelect('home')}
-          className="font-sans text-[22px] sm:text-2xl font-extrabold tracking-tight text-accent whitespace-nowrap shrink-0 cursor-pointer uppercase transition-transform duration-200 hover:scale-[1.03]"
-          style={{ textShadow: '0 0 24px var(--nf-accent-glow)' }}
+          className="whitespace-nowrap shrink-0 cursor-pointer transition-transform duration-200 hover:scale-[1.03]"
+          aria-label={t.brand}
         >
-          {t.brand}
+          <WatanLogo />
         </button>
 
         <nav aria-label="Main navigation" className="hidden md:flex items-center gap-6 lg:gap-8">
