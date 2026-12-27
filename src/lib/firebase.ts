@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported as isAnalyticsSupported } from 'firebase/analytics';
 import {
   GoogleAuthProvider,
   browserLocalPersistence,
@@ -18,12 +19,22 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 
-// CRITICAL: explicitly pass firestoreDatabaseId from firebase-applet-config.json
+if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+  void isAnalyticsSupported()
+    .then((supported) => {
+      if (supported) getAnalytics(app);
+    })
+    .catch(() => {
+      // Ignore blocked analytics (e.g. ad blockers / privacy browsers)
+    });
+}
+
+// Explicitly pass firestoreDatabaseId from firebase-applet-config.json
 // Use auto-detect long polling so Firestore works reliably inside iframes and proxies.
 export const db = initializeFirestore(
   app,
   { experimentalAutoDetectLongPolling: true },
-  firebaseConfig.firestoreDatabaseId
+  firebaseConfig.firestoreDatabaseId || '(default)'
 );
 
 function createFirebaseAuth(): Auth {
