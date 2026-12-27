@@ -6,10 +6,12 @@ import {
   browserPopupRedirectResolver,
   browserSessionPersistence,
   getAuth,
+  getRedirectResult,
   inMemoryPersistence,
   indexedDBLocalPersistence,
   initializeAuth,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type UserCredential,
@@ -134,6 +136,19 @@ export function signInWithGoogle(): Promise<UserCredential> {
   });
   activeSignIn = promise;
   return promise;
+}
+
+export function signInWithGoogleRedirect(): Promise<void> {
+  return signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+}
+
+export async function consumeGoogleRedirectResult(): Promise<UserCredential | null> {
+  try {
+    return await getRedirectResult(auth, browserPopupRedirectResolver);
+  } catch (err) {
+    console.warn('Redirect sign-in notice:', (err as { code?: string })?.code || err);
+    return null;
+  }
 }
 
 export function getGoogleAuthErrorMessage(err: unknown, lang: 'ar' | 'en'): string {

@@ -30,6 +30,7 @@ interface WelcomePageProps {
   signingIn: boolean;
   authError: string | null;
   onGoogleSignIn: () => void;
+  onGoogleRedirectSignIn?: () => void;
   onOpenSignIn: () => void;
   onContinueAsGuest: () => void;
   onChangeLang: (lang: AppLang) => void;
@@ -65,6 +66,7 @@ export function WelcomePage({
   signingIn,
   authError,
   onGoogleSignIn,
+  onGoogleRedirectSignIn,
   onOpenSignIn,
   onContinueAsGuest,
   onChangeLang,
@@ -383,18 +385,29 @@ export function WelcomePage({
             </div>
 
             {authError && (
-              <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 backdrop-blur-md px-4 py-3 text-xs sm:text-sm text-red-100 max-w-lg mx-auto lg:mx-0">
+              <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 backdrop-blur-md px-4 py-3 text-xs sm:text-sm text-red-100 max-w-lg mx-auto lg:mx-0 space-y-2">
                 <p className="leading-relaxed">{authError}</p>
-                {typeof window !== 'undefined' && (
-                  <a
-                    href={window.location.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block mt-2 font-semibold text-white underline underline-offset-4 hover:text-red-200"
-                  >
-                    {isAr ? 'فتح الموقع في تبويب مستقل لتسجيل الدخول' : 'Open app in a new tab to sign in'}
-                  </a>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {onGoogleRedirectSignIn && (
+                    <button
+                      type="button"
+                      onClick={onGoogleRedirectSignIn}
+                      className="font-semibold text-white underline underline-offset-4 hover:text-red-200 cursor-pointer"
+                    >
+                      {isAr ? 'تسجيل الدخول بالطريقة البديلة (للجوال والتابلت)' : 'Try redirect sign-in (mobile/tablet)'}
+                    </button>
+                  )}
+                  {typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-white/85 underline underline-offset-4 hover:text-white"
+                    >
+                      {isAr ? 'فتح في تبويب مستقل' : 'Open in new tab'}
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 

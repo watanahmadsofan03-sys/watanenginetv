@@ -42,6 +42,7 @@ interface SignInModalProps {
   error: string | null;
   onClose: () => void;
   onGoogleSignIn: () => void;
+  onGoogleRedirectSignIn?: () => void;
   onContinueAsGuest: () => void;
   onChangeLang?: (lang: AppLang) => void;
 }
@@ -54,6 +55,7 @@ export function SignInModal({
   error,
   onClose,
   onGoogleSignIn,
+  onGoogleRedirectSignIn,
   onContinueAsGuest,
   onChangeLang,
 }: SignInModalProps) {
@@ -217,18 +219,29 @@ export function SignInModal({
           </button>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 px-4 py-3 text-xs text-red-100 text-start">
+            <div className="mt-4 rounded-xl border border-red-500/35 bg-red-950/55 px-4 py-3 text-xs text-red-100 text-start space-y-2">
               <p className="leading-relaxed">{error}</p>
-              {typeof window !== 'undefined' && (
-                <a
-                  href={window.location.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block mt-2 font-semibold text-white underline underline-offset-4 hover:text-red-200"
-                >
-                  {isAr ? 'فتح الموقع في تبويب مستقل' : 'Open in a new tab'}
-                </a>
-              )}
+              <div className="flex flex-wrap items-center gap-3">
+                {onGoogleRedirectSignIn && (
+                  <button
+                    type="button"
+                    onClick={onGoogleRedirectSignIn}
+                    className="font-semibold text-white underline underline-offset-4 hover:text-red-200 cursor-pointer"
+                  >
+                    {isAr ? 'الطريقة البديلة (للجوال والتابلت)' : 'Try redirect sign-in'}
+                  </button>
+                )}
+                {typeof window !== 'undefined' && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-white/85 underline underline-offset-4 hover:text-white"
+                  >
+                    {isAr ? 'فتح في تبويب مستقل' : 'Open in new tab'}
+                  </a>
+                )}
+              </div>
             </div>
           )}
 

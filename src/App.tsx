@@ -14,7 +14,14 @@ import type {
 } from './types';
 import { getHomeFeed, getSurprisePick } from './lib/api';
 import { getTranslations } from './lib/i18n';
-import { auth, getGoogleAuthErrorMessage, signInWithGoogle, signOutAccount } from './lib/firebase';
+import {
+  auth,
+  consumeGoogleRedirectResult,
+  getGoogleAuthErrorMessage,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+  signOutAccount,
+} from './lib/firebase';
 import {
   clearCloudHistory,
   customEntryToMediaItem,
@@ -95,14 +102,27 @@ export default function App() {
   const t = getTranslations(lang);
   const activeProfile = profiles.find((p) => p.id === activeProfileId) || profiles[0];
 
-  // Subscribe to Firebase Auth
+  // Subscribe to Firebase Auth & capture any returning Google redirect sign-in
   useEffect(() => {
+    let active = true;
+
+    void consumeGoogleRedirectResult().then((result) => {
+      if (!active || !result?.user) return;
+      setAuthUser(result.user);
+      setAuthReady(true);
+      setGuestMode(false);
+      setSignInModalOpen(false);
+      setAuthError(null);
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
       setAuthUser(user);
       setAuthReady(true);
       if (user) {
         setGuestMode(false);
         setSignInModalOpen(false);
+        setAuthError(null);
         try {
           const prefs = await ensureUserSettings(user, { accent, lang });
           if (prefs?.accent) setAccent(prefs.accent);
@@ -116,7 +136,7 @@ export default function App() {
           setLikedList(cloudLiked);
           setHistory(cloudHist);
         } catch (err) {
-          console.error('Failed to sync cloud data:', err);
+          console.warn('Cloud sync notice:', err);
         }
       } else {
         setMyList(loadMyList(activeProfileId));
@@ -124,7 +144,10 @@ export default function App() {
         setHistory(loadHistory(activeProfileId));
       }
     });
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -189,8 +212,22 @@ export default function App() {
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithGoogle();
+      const cred = await signInWithGoogle();
+      if (cred?.user) {
+        setAuthUser(cred.user);
+        setAuthReady(true);
+        setGuestMode(false);
+        setSignInModalOpen(false);
+      }
     } catch (err) {
+      // Handle race where popup reports closed right after auth succeeded on mobile/tablet browsers
+      if (auth.currentUser) {
+        setAuthUser(auth.currentUser);
+        setAuthReady(true);
+        setGuestMode(false);
+        setSignInModalOpen(false);
+        return;
+      }
       const code = (err as { code?: string })?.code || '';
       const isExpectedCancel =
         code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
@@ -199,6 +236,17 @@ export default function App() {
       }
       setAuthError(getGoogleAuthErrorMessage(err, lang));
     } finally {
+      setSigningIn(false);
+    }
+  }, [lang]);
+
+  const handleGoogleRedirectSignIn = useCallback(async () => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogleRedirect();
+    } catch (err) {
+      setAuthError(getGoogleAuthErrorMessage(err, lang));
       setSigningIn(false);
     }
   }, [lang]);
@@ -414,6 +462,7 @@ export default function App() {
           signingIn={signingIn}
           authError={authError}
           onGoogleSignIn={handleGoogleSignIn}
+          onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
           onOpenSignIn={() => {
             setAuthError(null);
             setSignInModalOpen(true);
@@ -433,6 +482,7 @@ export default function App() {
           error={authError}
           onClose={() => setSignInModalOpen(false)}
           onGoogleSignIn={handleGoogleSignIn}
+          onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
           onContinueAsGuest={() => {
             setGuestMode(true);
             window.scrollTo({ top: 0 });
@@ -670,6 +720,7 @@ export default function App() {
         error={authError}
         onClose={() => setSignInModalOpen(false)}
         onGoogleSignIn={handleGoogleSignIn}
+        onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
         onContinueAsGuest={() => setSignInModalOpen(false)}
         onChangeLang={handleChangeLang}
       />
