@@ -7,6 +7,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  type User,
   type UserCredential,
 } from 'firebase/auth';
 import { doc, getDocFromServer, initializeFirestore } from 'firebase/firestore';
@@ -104,17 +105,97 @@ export async function testConnection(): Promise<void> {
   }
 }
 
-const REDIRECT_FLAG_KEY = 'watan_pending_google_redirect';
+const REDIRECT_FLAG_KEY = 'watan_pending_google_redirect_v2';
+const REDIRECT_TTL_MS = 3 * 60 * 1000;
 let activeSignIn: Promise<UserCredential> | null = null;
 
-export function signInWithGoogle(): Promise<UserCredential> {
-  if (activeSignIn) return activeSignIn;
-  // Clear any stale redirect flag and invoke signInWithPopup synchronously inside the click gesture
+function setRedirectFlag(): void {
+  try {
+    localStorage.setItem(REDIRECT_FLAG_KEY, String(Date.now()));
+  } catch {
+    try {
+      sessionStorage.setItem(REDIRECT_FLAG_KEY, String(Date.now()));
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function readAndClearRedirectFlag(): boolean {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(REDIRECT_FLAG_KEY);
+    if (raw) localStorage.removeItem(REDIRECT_FLAG_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  if (!raw) {
+    try {
+      raw = sessionStorage.getItem(REDIRECT_FLAG_KEY);
+      if (raw) sessionStorage.removeItem(REDIRECT_FLAG_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (!raw) return false;
+  const ts = Number(raw);
+  return Number.isFinite(ts) && Date.now() - ts < REDIRECT_TTL_MS;
+}
+
+function clearRedirectFlag(): void {
+  try {
+    localStorage.removeItem(REDIRECT_FLAG_KEY);
+  } catch {
+    // ignore storage errors
+  }
   try {
     sessionStorage.removeItem(REDIRECT_FLAG_KEY);
   } catch {
     // ignore storage errors
   }
+}
+
+export function hasPendingGoogleRedirect(): boolean {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(REDIRECT_FLAG_KEY);
+  } catch {
+    // ignore
+  }
+  if (!raw) {
+    try {
+      raw = sessionStorage.getItem(REDIRECT_FLAG_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  if (!raw) return false;
+  const ts = Number(raw);
+  return Number.isFinite(ts) && Date.now() - ts < REDIRECT_TTL_MS;
+}
+
+export function waitForAuthUser(timeoutMs = 1500): Promise<User | null> {
+  if (auth.currentUser) return Promise.resolve(auth.currentUser);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (user: User | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      unsub();
+      resolve(user);
+    };
+    const unsub = auth.onAuthStateChanged((user) => {
+      if (user) finish(user);
+    });
+    const timer = window.setTimeout(() => finish(auth.currentUser), timeoutMs);
+  });
+}
+
+export function signInWithGoogle(): Promise<UserCredential> {
+  if (activeSignIn) return activeSignIn;
+  // Clear any stale redirect flag and invoke signInWithPopup synchronously inside the click gesture
+  clearRedirectFlag();
   const promise = signInWithPopup(auth, googleProvider).finally(() => {
     activeSignIn = null;
   });
@@ -123,11 +204,7 @@ export function signInWithGoogle(): Promise<UserCredential> {
 }
 
 export function signInWithGoogleRedirect(): Promise<void> {
-  try {
-    sessionStorage.setItem(REDIRECT_FLAG_KEY, '1');
-  } catch {
-    // ignore storage errors
-  }
+  setRedirectFlag();
   return signInWithRedirect(auth, googleProvider);
 }
 
@@ -138,23 +215,21 @@ export interface RedirectCheckResult {
 }
 
 export async function consumeGoogleRedirectResult(): Promise<RedirectCheckResult> {
-  let hadPending = false;
-  try {
-    hadPending = sessionStorage.getItem(REDIRECT_FLAG_KEY) === '1';
-    if (hadPending) sessionStorage.removeItem(REDIRECT_FLAG_KEY);
-  } catch {
-    // ignore storage errors
-  }
+  const hadPending = readAndClearRedirectFlag();
 
   try {
     const credential = await getRedirectResult(auth);
     if (credential?.user) {
       return { credential, errorCode: null, droppedSession: false };
     }
+    const existing = await waitForAuthUser(hadPending ? 1200 : 0);
+    if (existing) {
+      return { credential: null, errorCode: null, droppedSession: false };
+    }
     return {
       credential: null,
       errorCode: null,
-      droppedSession: hadPending && !auth.currentUser,
+      droppedSession: hadPending,
     };
   } catch (err) {
     const code = (err as { code?: string })?.code || 'unknown';

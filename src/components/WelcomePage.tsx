@@ -12,6 +12,7 @@ import {
   Plus,
   Server,
   Star,
+  X,
 } from 'lucide-react';
 import type { AppLang, MediaItem } from '../types';
 import { MediaImage } from './MediaImage';
@@ -29,6 +30,7 @@ interface WelcomePageProps {
   previewItems: MediaItem[];
   signingIn: boolean;
   authError: string | null;
+  onDismissError?: () => void;
   onGoogleSignIn: () => void;
   onGoogleRedirectSignIn?: () => void;
   onOpenSignIn: () => void;
@@ -65,6 +67,7 @@ export function WelcomePage({
   previewItems,
   signingIn,
   authError,
+  onDismissError,
   onGoogleSignIn,
   onGoogleRedirectSignIn,
   onOpenSignIn,
@@ -309,6 +312,55 @@ export function WelcomePage({
           </div>
         </div>
       </header>
+
+      {/* Fixed visible auth notice banner so errors from any button/scroll position or returning redirect are never missed */}
+      {authError && (
+        <div
+          role="alert"
+          className="fixed top-[84px] inset-x-4 z-50 max-w-xl mx-auto rounded-2xl border border-red-500/45 bg-[#1b090c]/95 backdrop-blur-2xl px-4 py-3.5 text-xs sm:text-sm text-red-50 shadow-[0_24px_60px_rgba(0,0,0,0.85)] space-y-2.5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <p className="leading-relaxed font-medium">{authError}</p>
+            {onDismissError && (
+              <button
+                type="button"
+                onClick={onDismissError}
+                aria-label={isAr ? 'إغلاق' : 'Dismiss'}
+                className="shrink-0 w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={onGoogleSignIn}
+              disabled={signingIn}
+              className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent-hover text-white font-semibold cursor-pointer disabled:opacity-60"
+            >
+              {isAr ? 'إعادة المحاولة' : 'Try again'}
+            </button>
+            {onGoogleRedirectSignIn && (
+              <button
+                type="button"
+                onClick={onGoogleRedirectSignIn}
+                disabled={signingIn}
+                className="font-semibold text-white underline underline-offset-4 hover:text-red-200 cursor-pointer disabled:opacity-60"
+              >
+                {isAr ? 'الطريقة البديلة (للجوال والتابلت)' : 'Try redirect sign-in'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onContinueAsGuest}
+              className="font-semibold text-white/80 underline underline-offset-4 hover:text-white cursor-pointer"
+            >
+              {isAr ? 'الدخول كضيف مؤقتاً' : 'Continue as guest'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* HERO SECTION (exact replica of Image 1 with continuously moving poster wall underneath) */}
       <section className="relative overflow-hidden pt-32 pb-20 sm:pt-36 sm:pb-24 px-5 min-h-[88vh] flex items-center">

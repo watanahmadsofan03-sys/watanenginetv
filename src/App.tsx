@@ -18,9 +18,11 @@ import {
   auth,
   consumeGoogleRedirectResult,
   getGoogleAuthErrorMessage,
+  hasPendingGoogleRedirect,
   signInWithGoogle,
   signInWithGoogleRedirect,
   signOutAccount,
+  waitForAuthUser,
 } from './lib/firebase';
 import {
   clearCloudHistory,
@@ -105,27 +107,35 @@ export default function App() {
   // Subscribe to Firebase Auth & capture any returning Google redirect sign-in
   useEffect(() => {
     let active = true;
+    let redirectDone = !hasPendingGoogleRedirect();
 
     void consumeGoogleRedirectResult().then(({ credential, errorCode, droppedSession }) => {
       if (!active) return;
+      redirectDone = true;
       if (credential?.user) {
         setAuthUser(credential.user);
         setAuthReady(true);
         setGuestMode(false);
         setSignInModalOpen(false);
         setAuthError(null);
-      } else if (errorCode) {
+        return;
+      }
+      if (errorCode) {
         setAuthError(getGoogleAuthErrorMessage(errorCode, lang));
       } else if (droppedSession) {
         setAuthError(getGoogleAuthErrorMessage('auth/redirect-dropped', lang));
       }
+      if (auth.currentUser) {
+        setAuthUser(auth.currentUser);
+      }
+      setAuthReady(true);
     });
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
-      setAuthUser(user);
-      setAuthReady(true);
       if (user) {
+        setAuthUser(user);
+        setAuthReady(true);
         setGuestMode(false);
         setSignInModalOpen(false);
         setAuthError(null);
@@ -145,6 +155,10 @@ export default function App() {
           console.warn('Cloud sync notice:', err);
         }
       } else {
+        setAuthUser(null);
+        if (redirectDone) {
+          setAuthReady(true);
+        }
         setMyList(loadMyList(activeProfileId));
         setLikedList(loadLiked(activeProfileId));
         setHistory(loadHistory(activeProfileId));
@@ -226,15 +240,19 @@ export default function App() {
         setSignInModalOpen(false);
       }
     } catch (err) {
-      // Handle race where popup reports closed right after auth succeeded on mobile/tablet browsers
-      if (auth.currentUser) {
-        setAuthUser(auth.currentUser);
+      const code = (err as { code?: string })?.code || '';
+      // Handle race where popup reports closed while Google token exchange is still finishing
+      const recoveredUser =
+        auth.currentUser ||
+        (code === 'auth/popup-closed-by-user' ? await waitForAuthUser(1400) : null);
+      if (recoveredUser) {
+        setAuthUser(recoveredUser);
         setAuthReady(true);
         setGuestMode(false);
         setSignInModalOpen(false);
+        setAuthError(null);
         return;
       }
-      const code = (err as { code?: string })?.code || '';
       const isExpectedCancel =
         code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request';
       if (!isExpectedCancel) {
@@ -467,6 +485,7 @@ export default function App() {
           previewItems={previewPool}
           signingIn={signingIn}
           authError={authError}
+          onDismissError={() => setAuthError(null)}
           onGoogleSignIn={handleGoogleSignIn}
           onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
           onOpenSignIn={() => {
